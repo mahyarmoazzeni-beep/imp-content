@@ -875,7 +875,7 @@
 		var providers = configuredHybridProviders(originalProvider || '');
 		if (!providers.length) { return Promise.resolve(data); }
 		var current = data, used = [];
-		loader(true, 'در حال بازبینی ترکیبی تحلیل با ' + providers.length + ' سرویس…', false);
+		$('#jmpai-opt-progress-detail').text('بازبینی ترکیبی پیشنهادها با ' + providers.length + ' سرویس…');
 		var chain = Promise.resolve();
 		providers.forEach(function(provider, index){
 			chain = chain.then(function(){
@@ -1695,28 +1695,44 @@
 	var optAddedImages = [];
 	var optMediaFrame = null;
 
+	var optBusy = false, optListRequest = 0, optTimer = null;
+	function optProgress(step, detail, outcome) {
+		var $p = $('#jmpai-opt-progress').removeClass('jmpai-hidden').attr('data-outcome', outcome || 'working');
+		$('#jmpai-opt-progress-title').text(outcome === 'done' ? 'بررسی کامل شد' : outcome === 'partial' ? 'بررسی محدود' : outcome === 'error' ? 'بررسی ناموفق' : 'در حال بررسی محتوا');
+		$('#jmpai-opt-progress-detail').text(detail || '');
+		$p.find('.jmpai-opt-steps span').each(function(i){ $(this).toggleClass('is-done', i < step).toggleClass('is-active', i === step && !outcome); });
+		$p.find('.jmpai-opt-progress-track span').css('width', (step / 3 * 100) + '%');
+	}
 	function loadOptCandidates() {
+		if (optBusy) { return; }
+		var request = ++optListRequest;
 		optPerPage = parseInt($('#jmpai-opt-per-page').val(), 10) || 20;
-		loader(true, 'بارگذاری فهرست…');
+		$('#jmpai-opt-body').html('<tr><td colspan="6"><div class="jmpai-opt-list-loading"><span></span> در حال یافتن مقالات و بررسی اولیه سئو…</div></td></tr>');
 		ajax('opt_candidates', { ctype: optType, page: optPage, per_page: optPerPage, q: $('#jmpai-opt-search').val() || '' }).done(function (r) {
-			loader(false);
-			if (!r.success) { alert(r.data.message || JMPAI.i18n.error); return; }
+			if (request !== optListRequest) { return; }
 			var $b = $('#jmpai-opt-body').empty();
+			if (!r.success) { $b.append($('<tr>').append($('<td colspan="6">').text((r.data && r.data.message) || JMPAI.i18n.error))); return; }
 			var list = r.data.candidates || [];
 			optPage = parseInt(r.data.page, 10) || 1;
 			optPages = parseInt(r.data.pages, 10) || 1;
 			if (!list.length) {
-				$b.html('<tr><td colspan="5">موردی یافت نشد.</td></tr>');
+				$b.html('<tr><td colspan="6">موردی یافت نشد.</td></tr>');
 				renderOptPager(r.data.total || 0);
 				return;
 			}
 			var typeFa = { all: 'همه', post: 'مقاله', page: 'برگه', product: 'محصول', category: 'دسته‌بندی' };
 			list.forEach(function (c) {
-				$b.append('<tr><td>' + $('<div>').text(c.title).html() + '</td><td>' + (typeFa[c.type] || c.type) + '</td><td>' + (c.words || '-') + '</td><td>' + (c.modified || '-') +
-					'</td><td><button class="jmpai-btn jmpai-btn-ghost jmpai-opt-analyze" data-id="' + c.id + '" data-kind="' + (c.kind || c.type || optType) + '">تحلیل</button></td></tr>');
+				var summary = c.seo_summary, $row = $('<tr>');
+				[c.title, typeFa[c.type] || c.type, c.words || '—', c.modified || '—'].forEach(function(v){ $row.append($('<td>').text(v)); });
+				var $seo = $('<td>'), $badge = $('<span class="jmpai-opt-seo-badge">');
+				$badge.toggleClass('has-findings', !!(summary && summary.count)).text(summary ? (summary.count ? summary.count + ' مورد نیازمند بررسی' : 'بدون هشدار ساختاری اولیه') : 'بررسی در تحلیل جزئی');
+				$seo.append($badge);
+				if (summary && summary.labels.length) { $seo.append($('<small>').text(summary.labels.join('، '))); }
+				$row.append($seo).append($('<td>').append($('<button type="button" class="jmpai-btn jmpai-btn-ghost jmpai-opt-analyze">').attr({'data-id':c.id,'data-kind':c.kind || c.type || optType}).text('تحلیل و بهبود')));
+				$b.append($row);
 			});
 			renderOptPager(r.data.total || list.length);
-		}).fail(function () { loader(false); alert(JMPAI.i18n.error); });
+		}).fail(function () { if (request === optListRequest) { $('#jmpai-opt-body').html('<tr><td colspan="6">خطا در دریافت فهرست؛ دوباره تلاش کنید.</td></tr>'); } });
 	}
 
 	function renderOptPager(total) {
@@ -1788,61 +1804,80 @@
 		});
 	}
 
-	function completeOptAnalysis(aiData, id, kind, note) {
-		ajax('opt_local_analyze', { post_id: id, target_type: kind, user_context: $('#jmpai-opt-user-context').val() || '' }).done(function(r){
-			loader(false);
-			var local = (r && r.success && r.data && r.data.analysis) ? r.data.analysis : {};
-			optAnalysis = mergeOptAnalysis(aiData, local);
-			optAnalysis.post_id = optAnalysis.post_id || id;
-			optAnalysis.target_type = kind;
-			if (note) { optAnalysis.notes = (optAnalysis.notes ? optAnalysis.notes + ' — ' : '') + note; }
-			renderOptAnalysis(optAnalysis);
-		}).fail(function(){
-			loader(false);
-			optAnalysis = normalizeOptAnalysis(aiData);
-			optAnalysis.post_id = optAnalysis.post_id || id;
-			renderOptAnalysis(optAnalysis);
+	function renderSeoAudit(a) {
+		var audit = a.seo_audit;
+		$('#jmpai-opt-seo-audit').toggleClass('jmpai-hidden', !audit && !(a.seo_recommendations || []).length);
+		$('#jmpai-opt-audit-scope').text(audit ? audit.scope : 'شواهد ساختاری در دسترس نیست.');
+		var $m = $('#jmpai-opt-audit-metrics').empty(), $f = $('#jmpai-opt-audit-findings').empty(), $r = $('#jmpai-opt-recommendations').empty();
+		if (audit && Array.isArray(audit.findings)) {
+			var h2 = (audit.headings || []).filter(function(h){ return h.tag === 'h2'; }).length;
+			[['کلمات', audit.word_count], ['H2 (تا ۶۰ هدینگ)', h2], ['تصاویر', audit.image_count], ['تصویر فاقد alt', audit.missing_alt], ['لینک داخلی', audit.internal_links], ['لینک خارجی', audit.external_links]].forEach(function(m){ $m.append($('<div>').append($('<strong>').text(m[1])).append($('<small>').text(m[0]))); });
+			audit.findings.forEach(function(f){ $f.append($('<article class="jmpai-opt-finding">').append($('<strong>').text(f.label)).append($('<p>').text(f.evidence)).append($('<small>').text(f.action))); });
+			if (!audit.findings.length) { $f.text('در بررسی ساختاری اولیه هشداری شناسایی نشد؛ این به معنی سلامت کامل سئو نیست.'); }
+		}
+		(a.seo_recommendations || []).forEach(function(r){
+			var label = {high:'اولویت بالا',medium:'اولویت متوسط',low:'اولویت پایین'}[r.priority] || 'پیشنهاد';
+			$r.append($('<article class="jmpai-opt-finding">').append($('<span class="jmpai-opt-seo-badge">').text(label)).append($('<p>').text(r.finding)).append($('<strong>').text(r.location)).append($('<p>').text(r.action)));
 		});
+		if (!$r.children().length) { $r.text('پیشنهاد اختصاصی هوش مصنوعی در دسترس نیست. یافته‌های بالا را دستی بازبینی کنید.'); }
 	}
-
-	$(document).on('click', '.jmpai-opt-analyze', function () {
-		var id = $(this).data('id');
-		var kind = $(this).data('kind') || optType;
-		var actualKind = kind;
-		$('#jmpai-opt-analysis').data('current-id', id).data('current-kind', kind);
-		optAddedImages = [];
-		renderOptAddedImages();
-		loader(true, 'در حال تحلیل…');
-		var successfulProvider = '';
-		runAI('prepare_optimize', { post_id: id, target_type: kind, user_context: $('#jmpai-opt-user-context').val() || '' }).then(function (res) {
-			successfulProvider = res.provider || '';
-			actualKind = (res.prep && res.prep.target_type) || kind;
-			$('#jmpai-opt-analysis').data('current-kind', actualKind);
-			return finalizeOptRaw(res.raw, id, actualKind, successfulProvider);
+	function beginOptAnalysis(id, kind, recheck) {
+		if (optBusy || !id) { return; }
+		optBusy = true; ++optListRequest;
+		var $analysis = $('#jmpai-opt-analysis');
+		if (!recheck) {
+			$('#jmpai-opt-user-context').val('');
+			optAddedImages = []; state.optSelectedLinks = []; renderOptAddedImages(); renderOptSelectedLinks(); $('#jmpai-opt-link-results').empty();
+			$('#jmpai-opt-result').empty();
+		}
+		$analysis.data('current-id', id).data('current-kind', kind).addClass('jmpai-hidden');
+		optAnalysis = null;
+		$('.jmpai-opt-analyze, #jmpai-opt-reanalyze, #jmpai-opt-apply-btn, #jmpai-opt-load, #jmpai-opt-search-btn, #jmpai-opt-clear-search, #jmpai-opt-tabs button, #jmpai-opt-prev, #jmpai-opt-next, #jmpai-opt-per-page').prop('disabled', true);
+		var started = Date.now(), local = null, provider = '', step = 0;
+		function elapsed(){ $('#jmpai-opt-elapsed').text(Math.floor((Date.now() - started)/1000) + ' ثانیه'); }
+		elapsed(); optTimer = setInterval(elapsed, 1000);
+		optProgress(0, 'خواندن متن ذخیره‌شده و استخراج شواهد سئو');
+		$('#jmpai-opt-progress')[0].scrollIntoView({behavior:'smooth',block:'center'});
+		var args = {post_id:id, target_type:kind, user_context:$('#jmpai-opt-user-context').val() || ''};
+		ajaxPromise('opt_local_analyze', args).then(function(payload){
+			local = payload.analysis || {}; kind = local.target_type || kind;
+			step = 1; optProgress(step, 'در حال دریافت پیشنهاد اختصاصی از هوش مصنوعی');
+			return runAI('prepare_optimize', args);
+		}).then(function(res){
+			provider = res.provider || '';
+			kind = (res.prep && res.prep.target_type) || kind;
+			step = 2; optProgress(step, 'اعتبارسنجی پاسخ و بازبینی پیشنهادها');
+			return finalizeOptRaw(res.raw, id, kind, provider);
 		}).then(function(data){
-			// بازبینی هیبریدی اختیاری است؛ موفقیت تحلیل اصلی نباید با خطای یک بازبین از بین برود.
-			return runHybridOptimizerAnalysis(data, id, actualKind, successfulProvider).catch(function(){ return data; });
-		}).then(function(hybridData){
-			return finalizeOptRaw(JSON.stringify(hybridData || {}), id, actualKind, successfulProvider);
-		}).then(function(finalData){
-			completeOptAnalysis(finalData, id, actualKind, 'فیلدهای ناقص با داده واقعی همان محتوا تکمیل شدند.');
-		}).catch(function(e){
-			loader(false);
-			alert((e && e.message) ? e.message : 'همه ارائه‌دهنده‌های فعال بررسی شدند، اما هیچ پاسخ معتبری دریافت نشد.');
-		});
-	});
-
-	function loadLocalOptAnalysis(id, kind, note) {
-		ajax('opt_local_analyze', { post_id: id, target_type: kind, user_context: $('#jmpai-opt-user-context').val() || '' }).done(function(r){
-			loader(false);
-			if (!r.success) { alert((r.data && r.data.message) || JMPAI.i18n.error); return; }
-			optAnalysis = r.data.analysis || {};
-			if (note) { optAnalysis.notes = (optAnalysis.notes ? optAnalysis.notes + ' — ' : '') + note; }
+			return runHybridOptimizerAnalysis(data, id, kind, provider).catch(function(){ return data; });
+		}).then(function(data){
+			return finalizeOptRaw(JSON.stringify(data || {}), id, kind, provider);
+		}).then(function(data){
+			optAnalysis = normalizeOptAnalysis(data);
+			$analysis.data('current-kind', kind);
 			renderOptAnalysis(optAnalysis);
-		}).fail(function(){ loader(false); alert(JMPAI.i18n.error); });
+			optProgress(3, 'گزارش آماده است. تغییرات را قبل از ذخیره انتخاب و بررسی کنید.', 'done');
+		}).catch(function(e){
+			if (local && local.seo_audit && Array.isArray(local.seo_audit.findings)) {
+				optAnalysis = null;
+				$analysis.data('current-kind',kind).removeClass('jmpai-hidden');
+				renderSeoAudit({seo_audit:local.seo_audit});
+				$('#jmpai-opt-notes').text('پاسخ معتبر هوش مصنوعی دریافت نشد؛ فقط شواهد ساختاری نمایش داده می‌شود.');
+				$analysis.find('.jmpai-opt-field').not(':first').hide();
+				$('#jmpai-opt-apply-btn').hide();
+				optProgress(step, (e && e.message) || 'تحلیل هوش مصنوعی انجام نشد.', 'partial');
+			} else { optProgress(step, (e && e.message) || 'تحلیل ناموفق بود.', 'error'); $analysis.removeClass('jmpai-hidden'); $('#jmpai-opt-notes').text('تحلیل ناموفق بود. دوباره تلاش کنید.'); $('#jmpai-opt-seo-audit').addClass('jmpai-hidden'); $analysis.find('.jmpai-opt-field').not(':first').hide(); $('#jmpai-opt-apply-btn').hide(); }
+		}).finally(function(){
+			clearInterval(optTimer); elapsed(); optBusy = false;
+			$('.jmpai-opt-analyze, #jmpai-opt-reanalyze, #jmpai-opt-apply-btn, #jmpai-opt-load, #jmpai-opt-search-btn, #jmpai-opt-clear-search, #jmpai-opt-tabs button, #jmpai-opt-per-page').prop('disabled', false);
+			$('#jmpai-opt-prev').prop('disabled', optPage <= 1); $('#jmpai-opt-next').prop('disabled', optPage >= optPages);
+		});
 	}
+	$(document).on('click', '.jmpai-opt-analyze', function () { beginOptAnalysis($(this).data('id'), $(this).data('kind') || optType, false); });
 
 	function renderOptAnalysis(a) {
+		$('#jmpai-opt-analysis .jmpai-opt-field, #jmpai-opt-apply-btn').show();
+		renderSeoAudit(a);
 		var providerLabels = {gapgpt:'GapGPT', gemini:'Gemini', openai:'OpenAI', openmodel:'OpenModel / DeepSeek'};
 		var notes = a.notes || '';
 		if (a._provider) { notes += (notes ? ' — ' : '') + 'پرووایدر پاسخ‌دهنده: ' + (providerLabels[a._provider] || a._provider); }
@@ -1861,7 +1896,7 @@
 		var linkHtml = (a.internal_links || []).map(function (l) {
 			var url = String(l.url || ''), shown = url;
 			try { shown = decodeURIComponent(url); } catch(e) {}
-			var safeUrl = $('<div>').text(url).html();
+			var safeUrl = attrText(url);
 			var safeShown = $('<div>').text(shown).html();
 			return '• ' + $('<div>').text(l.anchor || '').html() + ' → <a href="' + safeUrl + '" target="_blank" rel="noopener">' + safeShown + '</a>';
 		}).join('<br>');
@@ -1871,9 +1906,9 @@
 		$('#jmpai-opt-keywords').html(kwHtml || 'پیشنهادی نیست');
 		var altSummary = a.image_alt_summary || {};
 		var altHtml = (a.image_alts || []).map(function (it, idx) {
-			var safeSrc = $('<div>').text(it.src || '').html();
+			var safeSrc = attrText(it.src || '');
 			var thumb = safeSrc ? '<img src="' + safeSrc + '" alt="" style="width:86px;height:70px;object-fit:cover;border-radius:10px;border:1px solid #e2e8f0;flex:0 0 auto;">' : '';
-			return '<div class="jmpai-alt-suggestion" style="display:flex;gap:10px;align-items:center;margin:10px 0;">' + thumb + '<div style="flex:1;min-width:0;"><strong>تصویر ' + (idx + 1) + '</strong><br><input type="text" class="jmpai-input jmpai-opt-alt-input" data-id="' + (it.attachment_id || '') + '" data-src="' + safeSrc + '" value="' + $('<div>').text(it.alt || '').html() + '" placeholder="توضیح واقعی و کوتاه تصویر"></div></div>';
+			return '<div class="jmpai-alt-suggestion" style="display:flex;gap:10px;align-items:center;margin:10px 0;">' + thumb + '<div style="flex:1;min-width:0;"><strong>تصویر ' + (idx + 1) + '</strong><br><input type="text" class="jmpai-input jmpai-opt-alt-input" data-id="' + (it.attachment_id || '') + '" data-src="' + safeSrc + '" value="' + attrText(it.alt || '') + '" placeholder="توضیح واقعی و کوتاه تصویر"></div></div>';
 		}).join('');
 		var summaryText = 'کل تصاویر: ' + (altSummary.total || 0) + ' | بدون ALT: ' + (altSummary.missing || 0) + ' | ALT ضعیف: ' + (altSummary.weak || 0) + ' | مناسب: ' + (altSummary.good || 0);
 		var recommendation = a.image_recommendation || ((altSummary.total || 0) === 0 ? 'این محتوا تصویر ندارد. پیشنهاد می‌شود یک تصویر شاخص و حداقل یک تصویر مرتبط داخل محتوا اضافه کنید.' : 'ALTهای ضعیف یا خالی را قبل از اعمال بازبینی کنید.');
@@ -1893,7 +1928,8 @@
 			'#jmpai-opt-use-keywords': !!(a.related_keywords || []).length,
 			'#jmpai-opt-use-image-alts': !!(a.image_alts || []).length
 		};
-		Object.keys(available).forEach(function(sel){ $(sel).prop('checked', available[sel]); });
+		Object.keys(available).forEach(function(sel){ $(sel).prop('checked', a.target_type !== 'post' && available[sel]); });
+		$('#jmpai-opt-use-manual-links').prop('checked', a.target_type !== 'post');
 		$('#jmpai-opt-analysis').removeClass('jmpai-hidden');
 	}
 
@@ -2015,30 +2051,7 @@
 		generateOptimizerImageMeta(optAddedImages[index]);
 	});
 
-	$(document).on('click', '#jmpai-opt-reanalyze', function(){
-		var id = $('#jmpai-opt-analysis').data('current-id');
-		var kind = $('#jmpai-opt-analysis').data('current-kind') || optType;
-		var actualKind = kind;
-		if (!id) { alert('ابتدا یک مورد را تحلیل کنید.'); return; }
-		loader(true, 'در حال تحلیل مجدد با توضیح شما…');
-		var successfulProvider = '';
-		runAI('prepare_optimize', { post_id: id, target_type: kind, user_context: $('#jmpai-opt-user-context').val() || '' }).then(function(res){
-			successfulProvider = res.provider || '';
-			actualKind = (res.prep && res.prep.target_type) || kind;
-			$('#jmpai-opt-analysis').data('current-kind', actualKind);
-			return finalizeOptRaw(res.raw, id, actualKind, successfulProvider);
-		}).then(function(data){
-			// بازبینی هیبریدی اختیاری است؛ موفقیت تحلیل اصلی نباید با خطای یک بازبین از بین برود.
-			return runHybridOptimizerAnalysis(data, id, actualKind, successfulProvider).catch(function(){ return data; });
-		}).then(function(hybridData){
-			return finalizeOptRaw(JSON.stringify(hybridData || {}), id, actualKind, successfulProvider);
-		}).then(function(finalData){
-			completeOptAnalysis(finalData, id, actualKind, 'تحلیل مجدد با اولویت توضیح واردشده انجام شد.');
-		}).catch(function(e){
-			loader(false);
-			alert((e && e.message) ? e.message : 'همه ارائه‌دهنده‌های فعال بررسی شدند، اما تحلیل مجدد انجام نشد.');
-		});
-	});
+	$(document).on('click', '#jmpai-opt-reanalyze', function(){ beginOptAnalysis($('#jmpai-opt-analysis').data('current-id'), $('#jmpai-opt-analysis').data('current-kind') || optType, true); });
 
 	$(document).on('keydown', '#jmpai-opt-search', function(e){ if (e.key === 'Enter') { e.preventDefault(); optPage = 1; loadOptCandidates(); } });
 	$(document).on('click', '#jmpai-opt-search-btn', function(){ optPage = 1; loadOptCandidates(); });
@@ -2106,7 +2119,7 @@
 	});
 
 	$(document).on('click', '#jmpai-opt-apply-btn', function () {
-		if (!optAnalysis) { return; }
+		if (optBusy || !optAnalysis) { return; }
 		var apply = {};
 		if ($('#jmpai-opt-use-title').is(':checked')) { apply.title = $('#jmpai-opt-title').val(); }
 		if ($('#jmpai-opt-use-topic').is(':checked')) { apply.topic = $('#jmpai-opt-topic').val(); }

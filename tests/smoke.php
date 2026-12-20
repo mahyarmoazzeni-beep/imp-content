@@ -93,3 +93,142 @@ check( 'unchanged' === $wpdb->rows[4]['status'], 'Unchanged snapshot is not repo
 $wpdb->fail_update = true;
 $incomplete = JMPAI_Optimizer::apply( 12, array( 'title' => 'Unrecorded after' ) );
 check( 'pending' === $wpdb->rows[5]['status'] && ! empty( $incomplete['notice'] ), 'Final snapshot failure preserves pending record and warns operator' );
+
+// Search Console tests use a mocked WordPress HTTP transport; no real credentials or network calls.
+require __DIR__ . '/../iMP/includes/class-jmpai-gsc.php';
+function wp_remote_retrieve_response_code( $response ) { return $response['status']; }
+function wp_remote_retrieve_body( $response ) { return $response['body']; }
+function wp_remote_post( $url, $args ) {
+    $GLOBALS['gsc_requests'][] = array( $url, $args );
+    if ( empty( $GLOBALS['gsc_responses'] ) ) { throw new RuntimeException( 'Unexpected network request' ); }
+    return array_shift( $GLOBALS['gsc_responses'] );
+}
+function fake_response( $status, $body ) { return array( 'status' => $status, 'body' => json_encode( $body ) ); }
+function gsc_row( $key, $clicks, $impressions, $position ) { return array( 'keys' => array( $key ), 'clicks' => $clicks, 'impressions' => $impressions, 'position' => $position ); }
+$dates = JMPAI_GSC::periods( 7, new DateTimeImmutable( '2026-01-10', new DateTimeZone( 'America/Los_Angeles' ) ) );
+check( array( 'startDate' => '2026-01-01', 'endDate' => '2026-01-07' ) === $dates['current'] && array( 'startDate' => '2025-12-25', 'endDate' => '2025-12-31' ) === $dates['previous'], 'GSC equal non-overlapping inclusive windows across year boundary' );
+check( is_wp_error( JMPAI_GSC::periods( 0 ) ), 'GSC invalid date window rejected' );
+check( JMPAI_GSC::valid_page( 'https://example.com/abc?q=a' ) && ! JMPAI_GSC::valid_page( 'file:///etc/passwd' ) && ! JMPAI_GSC::valid_page( 'https://user:pass@example.com/' ), 'GSC validates exact page URL' );
+$comparison = JMPAI_GSC::compare( array( gsc_row( 'drop', 20, 200, 8 ), gsc_row( 'missing', 4, 200, 7 ), gsc_row( 'ctr', 1, 200, 7 ) ), array( gsc_row( 'drop', 40, 300, 6 ), gsc_row( 'ctr', 1, 200, 7 ) ) );
+check( 'decline' === $comparison[0]['reason'] && -20.0 === $comparison[0]['delta_clicks'], 'GSC decline prioritization uses observed comparable rows' );
+check( 'ctr' === $comparison[1]['reason'] && 0.5 === $comparison[1]['current']['ctr'], 'GSC CTR is derived as percentage' );
+check( 'missing' === $comparison[2]['reason'] && null === $comparison[2]['delta_clicks'] && null === $comparison[2]['previous'], 'GSC absent rows remain unknown' );
+define( 'JMPAI_GSC_CLIENT_ID', 'fixture-client' );
+define( 'JMPAI_GSC_CLIENT_SECRET', 'fixture-secret' );
+define( 'JMPAI_GSC_REFRESH_TOKEN', 'fixture-refresh' );
+define( 'JMPAI_GSC_PROPERTY', 'sc-domain:example.com' );
+$GLOBALS['gsc_requests'] = array();
+$GLOBALS['caps'] = array();
+check( is_wp_error( JMPAI_GSC::report( 7 ) ) && ! $GLOBALS['gsc_requests'], 'GSC denies non-admin before network request' );
+$GLOBALS['caps'][] = array( 'manage_options', null );
+$GLOBALS['gsc_responses'] = array( fake_response( 200, array( 'access_token' => 'fixture-access', 'scope' => JMPAI_GSC::SCOPE ) ), fake_response( 200, array( 'rows' => array( gsc_row( 'pump', 4, 200, 8 ) ) ) ), fake_response( 200, array() ) );
+$report = JMPAI_GSC::report( 28, 'https://example.com/pump/' );
+check( ! is_wp_error( $report ) && 3 === count( $GLOBALS['gsc_requests'] ) && 1 === $report['current_count'] && 0 === $report['previous_count'], 'GSC refresh token and two query requests; empty response is valid' );
+$req = $GLOBALS['gsc_requests'][1]; $body = json_decode( $req[1]['body'], true );
+check( 'https://www.googleapis.com/webmasters/v3/sites/sc-domain%3Aexample.com/searchAnalytics/query' === $req[0] && 'Bearer fixture-access' === $req[1]['headers']['Authorization'] && 0 === $req[1]['redirection'] && array( 'query' ) === $body['dimensions'] && 'final' === $body['dataState'] && 'https://example.com/pump/' === $body['dimensionFilterGroups'][0]['filters'][0]['expression'], 'GSC fixed endpoint, no redirects and exact-page query filter' );
+$GLOBALS['gsc_requests'] = array();
+$GLOBALS['gsc_responses'] = array( fake_response( 200, array( 'access_token' => 'fixture-access', 'scope' => 'https://www.googleapis.com/auth/webmasters' ) ) );
+check( is_wp_error( JMPAI_GSC::report( 7 ) ) && 1 === count( $GLOBALS['gsc_requests'] ), 'GSC rejects write scope before analytics requests' );
+$GLOBALS['gsc_requests'] = array();
+$GLOBALS['gsc_responses'] = array( fake_response( 403, array( 'error_description' => 'fixture-secret' ) ) );
+check( is_wp_error( JMPAI_GSC::report( 7 ) ) && 1 === count( $GLOBALS['gsc_requests'] ), 'GSC token error stops query pipeline' );
+
+// Archive tests use an isolated fake table; no MySQL or Google services are called.
+require __DIR__ . '/../iMP/includes/class-jmpai-gsc-reports.php';
+class Fake_GSC_Archive_DB {
+    public $prefix = 'wp_';
+    public $insert_id = 0;
+    public $rows = array();
+    public $fail_insert = false;
+    public $queries = 0;
+    public function prepare( $query, ...$args ) { return array( $query, $args ); }
+    public function get_var( $prepared ) {
+        $this->queries++;
+        foreach ( $this->rows as $id => $r ) { if ( $r['report_hash'] === $prepared[1][0] && $r['property_hash'] === $prepared[1][1] ) { return $id; } }
+        return null;
+    }
+    public function insert( $table, $data, $formats ) {
+        if ( $this->fail_insert ) { return false; }
+        $this->insert_id++;
+        $this->rows[ $this->insert_id ] = $data + array( 'id' => $this->insert_id );
+        return 1;
+    }
+    public function get_row( $prepared ) {
+        $this->queries++;
+        $r = $this->rows[ $prepared[1][0] ] ?? null;
+        return $r && $r['property_hash'] === $prepared[1][1] ? (object) $r : null;
+    }
+    public function get_results( $prepared ) {
+        $this->queries++;
+        return array_values( array_map( function( $row ) { return (object) $row; }, array_filter( $this->rows, function( $row ) use ( $prepared ) { return $row['property_hash'] === $prepared[1][0]; } ) ) );
+    }
+}
+check( 'high' === $comparison[0]['priority'] && 'low' === $comparison[1]['priority'] && 'unknown' === $comparison[2]['priority'], 'GSC review tiers are explicit and unknown rows are unranked' );
+$GLOBALS['wpdb'] = new Fake_GSC_Archive_DB();
+$archive_report = array( 'periods' => $dates, 'rows' => $comparison, 'current_count' => 3, 'previous_count' => 2 );
+$GLOBALS['caps'] = array();
+check( is_wp_error( JMPAI_GSC_Reports::save( $archive_report, '', 7 ) ) && ! $wpdb->rows && ! $wpdb->queries, 'Archive denies unauthorized save before DB access' );
+check( null === JMPAI_GSC_Reports::get( 1 ) && array() === JMPAI_GSC_Reports::recent(), 'Archive denies unauthorized reads' );
+$GLOBALS['caps'][] = array( 'manage_options', null );
+$archive_report['raw_response'] = 'fixture-secret-not-allowed';
+$saved = JMPAI_GSC_Reports::save( $archive_report, '', 7 );
+check( ! is_wp_error( $saved ) && 1 === $saved['id'] && ! $saved['duplicate'], 'Archive stores first report' );
+check( false === strpos( $wpdb->rows[1]['report_json'], 'fixture-secret-not-allowed' ), 'Archive excludes raw response fields' );
+$same = JMPAI_GSC_Reports::save( $archive_report, '', 7 );
+check( $same['duplicate'] && 1 === $same['id'] && 1 === count( $wpdb->rows ), 'Identical archive save is idempotent' );
+$archive_report['rows'][0]['delta_clicks'] = -21;
+$changed = JMPAI_GSC_Reports::save( $archive_report, '', 7 );
+check( ! $changed['duplicate'] && 2 === $changed['id'] && 2 === count( $wpdb->rows ), 'Changed report retains earlier snapshot' );
+$request_count = count( $GLOBALS['gsc_requests'] );
+$read = JMPAI_GSC_Reports::get( 1 );
+check( 1 === $read['id'] && -20 === $read['report']['rows'][0]['delta_clicks'] && $request_count === count( $GLOBALS['gsc_requests'] ), 'Archived report reads persisted values without Google request' );
+$wpdb->rows[1]['property_hash'] = hash( 'sha256', 'sc-domain:other.example' );
+check( null === JMPAI_GSC_Reports::get( 1 ) && 1 === count( JMPAI_GSC_Reports::recent() ), 'Archive reads isolated by current property' );
+$wpdb->fail_insert = true;
+$archive_report['rows'][0]['delta_clicks'] = -22;
+$failed = JMPAI_GSC_Reports::save( $archive_report, '', 7 );
+check( is_wp_error( $failed ) && 'jmpai_gsc_archive_failed' === $failed->get_error_code(), 'Archive write failure returns error without claiming success' );
+
+// Monitor, SERP and editorial audit regression tests; still no real external HTTP requests.
+require __DIR__ . '/../iMP/includes/class-jmpai-gsc-monitor.php';
+require __DIR__ . '/../iMP/includes/class-jmpai-editorial-audit.php';
+require __DIR__ . '/../iMP/includes/class-jmpai-serp-review.php';
+define( 'HOUR_IN_SECONDS', 3600 );
+$GLOBALS['monitor_options'] = array(); $GLOBALS['monitor_cron'] = false; $GLOBALS['monitor_schedule'] = array(); $GLOBALS['monitor_transients'] = array();
+function get_option( $key, $default = false ) { return $GLOBALS['monitor_options'][ $key ] ?? $default; }
+function update_option( $key, $value, $autoload = null ) { $GLOBALS['monitor_options'][ $key ] = $value; return true; }
+function wp_doing_cron() { return $GLOBALS['monitor_cron']; }
+function wp_next_scheduled( $hook ) { return $GLOBALS['monitor_schedule'][ $hook ] ?? false; }
+function wp_schedule_event( $ts, $repeat, $hook ) { $GLOBALS['monitor_schedule'][ $hook ] = $ts; return true; }
+function wp_clear_scheduled_hook( $hook ) { unset( $GLOBALS['monitor_schedule'][ $hook ] ); }
+function get_transient( $key ) { return $GLOBALS['monitor_transients'][ $key ] ?? false; }
+function set_transient( $key, $v, $ttl ) { $GLOBALS['monitor_transients'][ $key ] = $v; }
+function delete_transient( $key ) { unset( $GLOBALS['monitor_transients'][ $key ] ); }
+check( ! JMPAI_GSC_Monitor::enabled(), 'Monitor is off by default' );
+check( true === JMPAI_GSC_Monitor::configure( true ) && wp_next_scheduled( JMPAI_GSC_Monitor::HOOK ), 'Admin opt-in schedules daily monitor' );
+$GLOBALS['gsc_requests'] = array(); $GLOBALS['caps'] = array();
+JMPAI_GSC_Monitor::run();
+check( ! $GLOBALS['gsc_requests'], 'Monitor refuses ordinary non-cron invocation' );
+$GLOBALS['monitor_cron'] = true;
+$GLOBALS['wpdb'] = new Fake_GSC_Archive_DB();
+$GLOBALS['gsc_responses'] = array( fake_response( 200, array( 'access_token' => 'fixture-access', 'scope' => JMPAI_GSC::SCOPE ) ), fake_response( 200, array( 'rows' => array( gsc_row( 'https://example.com/a', 10, 200, 8 ) ) ) ), fake_response( 200, array( 'rows' => array( gsc_row( 'https://example.com/a', 35, 300, 6 ) ) ) ) );
+JMPAI_GSC_Monitor::run();
+check( 1 === count( $wpdb->rows ) && ! empty( get_option( 'jmpai_gsc_monitor_last' )['ok'] ), 'Cron records successful read-only report' );
+check( ! JMPAI_GSC_Monitor::in_context() && is_wp_error( JMPAI_GSC::report( 7 ) ), 'Cron authorization is confined to monitor callback' );
+$GLOBALS['monitor_cron'] = false; $GLOBALS['caps'][] = array( 'manage_options', null );
+check( 1 === count( JMPAI_GSC_Monitor::suggestions() ), 'Monitoring produces a read-only prioritized suggestion' );
+check( true === JMPAI_GSC_Monitor::configure( false ) && ! wp_next_scheduled( JMPAI_GSC_Monitor::HOOK ), 'Opt-out clears scheduled monitor' );
+function wp_remote_get( $url, $args ) { return wp_remote_post( $url, $args ); }
+function wp_safe_remote_get( $url, $args ) { return wp_remote_post( $url, $args ); }
+function wp_remote_retrieve_header( $r, $key ) { return 'text/html; charset=UTF-8'; }
+check( ! method_exists( 'JMPAI_Serp_Review', 'search' ) && ! method_exists( 'JMPAI_Serp_Review', 'import' ) && ! method_exists( 'JMPAI_Serp_Review', 'ajax_inspect' ), 'Google SERP functionality removed' );
+$html = '<html><head><title>پمپ صنعتی</title><meta name="description" content="توضیح"><script type="application/ld+json">{"@graph":[{"@type":"Article"}]}</script></head><body><h1>عنوان</h1><p>پاسخ مستقیم</p><h2>کاربرد</h2><img src="a.png"><img src="b.png" alt=""><a href="https://source.example/a">منبع</a></body></html>';
+$f = JMPAI_Editorial_Audit::extract( $html, 'https://example.com/a' );
+check( ! is_wp_error( $f ) && 'پمپ صنعتی' === $f['title'] && 1 === $f['missing_alt'] && 1 === $f['h1_count'] && array( 'Article' ) === $f['schema_types'] && array( 'source.example' ) === $f['external_domains'], 'HTML audit extracts observed evidence and preserves legitimate empty alt' );
+check( is_wp_error( JMPAI_Editorial_Audit::for_post( 12 ) ), 'Editorial audit denies access without object edit capability' );
+
+$GLOBALS['gsc_requests'] = array();
+$GLOBALS['gsc_responses'] = array( array( 'status' => 200, 'body' => $html ) );
+$direct = JMPAI_Serp_Review::inspect( 'https://example.com/a' );
+check( ! is_wp_error( $direct ) && 'https://example.com/a' === $direct['source_url'] && 2 === $direct['image_count'] && 1 === $direct['external_links'] && $direct['word_count'] > 0 && 1 === count( $GLOBALS['gsc_requests'] ) && 0 === $GLOBALS['gsc_requests'][0][1]['redirection'] && true === $GLOBALS['gsc_requests'][0][1]['reject_unsafe_urls'], 'Direct competitor fetch extracts data and uses safe HTTP' );
+check( is_wp_error( JMPAI_Serp_Review::inspect( 'file:///etc/passwd' ) ) && 1 === count( $GLOBALS['gsc_requests'] ), 'Direct competitor rejects unsafe URL types before HTTP' );

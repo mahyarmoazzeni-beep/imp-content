@@ -37,6 +37,8 @@ class JMPAI_Admin {
 		add_submenu_page( 'jmp-ai', __( 'آپدیت محتوای قدیمی', 'jmp-ai' ), __( 'آپدیت محتوا', 'jmp-ai' ), 'edit_posts', 'jmp-ai-optimizer', array( $this, 'render_optimizer' ) );
 		add_submenu_page( 'jmp-ai', __( 'استراتژی محتوایی', 'jmp-ai' ), __( 'استراتژی محتوایی', 'jmp-ai' ), 'edit_posts', 'jmp-ai-strategy', array( $this, 'render_strategy' ) );
 		add_submenu_page( 'jmp-ai', __( 'تاریخچه', 'jmp-ai' ), __( 'تاریخچه', 'jmp-ai' ), 'edit_posts', 'jmp-ai-history', array( $this, 'render_history' ) );
+		add_submenu_page( 'jmp-ai', 'تحلیل صفحه رقیب', 'تحلیل رقبا', 'manage_options', 'jmp-ai-serp-review', array( $this, 'render_serp_review' ) );
+		add_submenu_page( 'jmp-ai', 'سرچ کنسول', 'سرچ کنسول', 'manage_options', 'jmp-ai-gsc', array( $this, 'render_gsc' ) );
 		add_submenu_page( 'jmp-ai', 'تاریخچه تغییرات محتوا', 'نسخه‌های محتوا', 'manage_options', 'jmp-ai-content-versions', array( $this, 'render_content_versions' ) );
 		add_submenu_page( 'jmp-ai', __( 'تنظیمات', 'jmp-ai' ), __( 'تنظیمات', 'jmp-ai' ), 'manage_options', 'jmp-ai-settings', array( $this, 'render_settings' ) );
 		JMPAI_Updater::instance()->menu();
@@ -68,9 +70,50 @@ class JMPAI_Admin {
 		include JMPAI_PATH . 'templates/history.php';
 	}
 
+	public function render_serp_review() {
+		if ( ! current_user_can( 'manage_options' ) ) { wp_die( 'دسترسی غیرمجاز.' ); }
+		$competitor = null; $url = '';
+		if ( isset( $_POST['jmpai_review_action'] ) && 'inspect' === $_POST['jmpai_review_action'] ) {
+			check_admin_referer( 'jmpai_review' );
+			$url = isset( $_POST['url'] ) && is_string( $_POST['url'] ) ? trim( wp_unslash( $_POST['url'] ) ) : '';
+			$competitor = JMPAI_Serp_Review::inspect( $url );
+		}
+		include JMPAI_PATH . 'templates/serp-review.php';
+	}
+
+	public function render_gsc() {
+		if ( ! current_user_can( 'manage_options' ) ) { wp_die( 'دسترسی غیرمجاز.' ); }
+		$days = 28; $page_url = ''; $report = null; $saved = null; $archive = null; $archive_missing = false; $monitor_result = null;
+		$oauth_result = null; $properties = array();
+		if ( isset( $_POST['jmpai_gsc_connection'] ) && is_string( $_POST['jmpai_gsc_connection'] ) ) {
+			check_admin_referer( 'jmpai_gsc_connection' );
+			$action = $_POST['jmpai_gsc_connection'];
+			if ( 'disconnect' === $action ) { $oauth_result = JMPAI_GSC_OAuth::disconnect(); }
+			elseif ( 'select' === $action ) { $property = isset( $_POST['property'] ) && is_string( $_POST['property'] ) ? wp_unslash( $_POST['property'] ) : ''; $oauth_result = JMPAI_GSC_OAuth::select( $property ); }
+			elseif ( 'properties' === $action ) { $properties = JMPAI_GSC_OAuth::properties(); }
+		}
+		if ( isset( $_GET['gsc_oauth'] ) && 'connected' === $_GET['gsc_oauth'] ) { $properties = JMPAI_GSC_OAuth::properties(); }
+		if ( isset( $_POST['jmpai_gsc_monitor'] ) ) { check_admin_referer( 'jmpai_gsc_monitor' ); $monitor_result = JMPAI_GSC_Monitor::configure( isset( $_POST['monitor_enabled'] ) && '1' === $_POST['monitor_enabled'] ); }
+		if ( isset( $_POST['jmpai_gsc_run'] ) ) {
+			check_admin_referer( 'jmpai_gsc_report' );
+			$days = isset( $_POST['days'] ) && is_scalar( $_POST['days'] ) ? absint( $_POST['days'] ) : 0;
+			$page_url = isset( $_POST['page_url'] ) && is_string( $_POST['page_url'] ) ? trim( wp_unslash( $_POST['page_url'] ) ) : '';
+			$report = JMPAI_GSC::report( $days, $page_url );
+			if ( is_array( $report ) && isset( $_POST['jmpai_gsc_save'] ) && '1' === $_POST['jmpai_gsc_save'] ) { $saved = JMPAI_GSC_Reports::save( $report, $page_url, $days ); }
+		} elseif ( isset( $_GET['gsc_report_id'] ) && is_scalar( $_GET['gsc_report_id'] ) ) {
+			$archive = JMPAI_GSC_Reports::get( absint( $_GET['gsc_report_id'] ) );
+			if ( $archive ) { $report = $archive['report']; $days = $archive['days']; $page_url = $archive['page_url']; } else { $archive_missing = true; }
+		}
+		$archives = JMPAI_GSC_Reports::recent();
+		$monitor_last = JMPAI_GSC_Monitor::last(); $suggestions = JMPAI_GSC_Monitor::suggestions();
+		include JMPAI_PATH . 'templates/gsc.php';
+	}
+
 	public function render_content_versions() {
 		if ( ! current_user_can( 'manage_options' ) ) { wp_die( 'دسترسی غیرمجاز.' ); }
 		$versions = JMPAI_Content_Versions::recent();
+		global $wpdb; $db_checks = array();
+		foreach ( array( 'history', 'queue', 'links', 'content_versions', 'gsc_reports' ) as $suffix ) { $table = JMPAI_DB::table( $suffix ); $db_checks[ $suffix ] = $table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) ); }
 		$selected = isset( $_GET['version_id'] ) && is_scalar( $_GET['version_id'] ) ? absint( $_GET['version_id'] ) : 0;
 		$version = $selected ? JMPAI_Content_Versions::get( $selected ) : null;
 		include JMPAI_PATH . 'templates/content-versions.php';

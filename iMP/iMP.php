@@ -3,7 +3,7 @@
  * Plugin Name: iMP
  * Plugin URI:  https://promptall.ir
  * Description: موتور حرفه‌ای تولید و بهینه‌سازی مقاله، محصول و برگه با صف هیبریدی، سئوی سازگار با Yoast Premium، لینک‌سازی داخلی، تصاویر و جلوگیری از محتوای مشابه؛ با GapGPT، Gemini، OpenAI و DeepSeek/OpenModel.
- * Version: 22.6.2
+ * Version: 22.7.5
  * Author:      Amir2v & امید قدسی زاده
  * Author URI:  https://promptall.ir
  * Text Domain: jmp-ai
@@ -47,12 +47,12 @@ if ( ! function_exists( 'mb_substr_count' ) ) {
 	function mb_substr_count( $haystack, $needle, $encoding = null ) { return substr_count( (string) $haystack, (string) $needle ); }
 }
 
-define( 'JMPAI_VERSION', '22.6.2' );
+define( 'JMPAI_VERSION', '22.7.5' );
 define( 'JMPAI_FILE', __FILE__ );
 define( 'JMPAI_PATH', plugin_dir_path( __FILE__ ) );
 define( 'JMPAI_URL', plugin_dir_url( __FILE__ ) );
 define( 'JMPAI_BASENAME', plugin_basename( __FILE__ ) );
-define( 'JMPAI_DB_VERSION', '22.7.0' );
+define( 'JMPAI_DB_VERSION', '22.7.1' );
 
 /**
  * بارگذار خودکار کلاس‌ها (PSR-ish).
@@ -98,6 +98,9 @@ final class JMPAI_Plugin {
 		JMPAI_Shortcode::instance();
 		JMPAI_Queue::instance();
 		JMPAI_Schema::instance();
+		add_action( 'admin_post_jmpai_gsc_oauth_start', array( 'JMPAI_GSC_OAuth', 'start' ) );
+		add_action( 'admin_post_jmpai_gsc_oauth_callback', array( 'JMPAI_GSC_OAuth', 'callback' ) );
+		add_action( JMPAI_GSC_Monitor::HOOK, array( 'JMPAI_GSC_Monitor', 'run' ) );
 
 		add_action( 'plugins_loaded', array( $this, 'load_textdomain' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin' ) );
@@ -159,6 +162,7 @@ final class JMPAI_Plugin {
 			)
 		);
 
+
 		// پیکربندی موتور AI سمت مرورگر (کلیدها برای استفاده از کانکشن خود کاربر).
 		wp_localize_script( 'jmpai-ai-client', 'JMPAI_AI', self::ai_config() );
 	}
@@ -207,6 +211,7 @@ function jmpai_activate() {
 register_activation_hook( __FILE__, 'jmpai_activate' );
 
 function jmpai_deactivate() {
+	wp_clear_scheduled_hook( JMPAI_GSC_Monitor::HOOK );
 	wp_clear_scheduled_hook( 'jmpai_process_queue' );
 	delete_transient( 'jmpai_queue_worker_lock' );
 }
@@ -233,6 +238,7 @@ add_action(
 			JMPAI_DB::install();
 			update_option( 'jmpai_db_version', JMPAI_DB_VERSION );
 		}
+		JMPAI_GSC_Monitor::sync();
 		// اگر افزونه بدون deactivate/activate به‌روزرسانی شد، Cron صف را خودترمیم کن.
 		if ( ! wp_next_scheduled( 'jmpai_process_queue' ) ) {
 			wp_schedule_event( time() + 60, 'jmpai_minute', 'jmpai_process_queue' );

@@ -18,7 +18,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: mbstring
+          extensions: mbstring, dom
           coverage: none
       - name: PHP syntax checks
         run: find iMP tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
@@ -34,3 +34,12 @@ jobs:
         run: find iMP/assets -type f -name '*.js' -print0 | xargs -0 -n1 node --check
       - name: Verify source and ZIP packaging
         run: python3 -m unittest discover -s tests -p 'test_*.py' -v
+  wordpress-database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install plugin on isolated WordPress and MariaDB
+        run: bash tests/wordpress-integration.sh

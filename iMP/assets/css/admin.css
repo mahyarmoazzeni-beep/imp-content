@@ -276,3 +276,50 @@
 .jmpai-opt-added-image .jmpai-opt-meta-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-bottom:8px}
 .jmpai-opt-image-status,.jmpai-image-ai-status{font-size:12px;color:#475569;display:block;margin-top:5px}
 @media(max-width:700px){.jmpai-image-toolbar{flex-direction:column;align-items:stretch}.jmpai-opt-added-image{flex-wrap:wrap}.jmpai-opt-added-image>img{max-width:100%}}
+
+/* New modules use the same iMP tokens, cards, buttons and type scale. */
+.jmpai-module{max-width:1260px;}
+.jmpai-module .jmpai-card{margin-bottom:18px;overflow-wrap:anywhere;}
+.jmpai-module h2{color:var(--jmp-text);font-size:17px;margin:0 0 12px;}
+.jmpai-module .jmpai-module-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:14px;align-items:end;}
+.jmpai-module .jmpai-module-grid label{font-weight:600;}
+.jmpai-module .jmpai-module-grid .jmpai-input{display:block;margin-top:8px;max-width:none;}
+.jmpai-module .jmpai-module-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:16px 0;}
+.jmpai-module .jmpai-module-actions form{margin:0;}
+.jmpai-module .jmpai-module-status{background:#f1eafd;color:var(--jmp-primary);border-radius:8px;padding:8px 12px;font-weight:600;}
+.jmpai-module .widefat{border:1px solid var(--jmp-border);border-radius:10px;overflow:hidden;box-shadow:none;margin:12px 0;}
+.jmpai-module .widefat th{background:#f5f0fc;color:var(--jmp-primary);font-weight:700;padding:12px;white-space:normal;}
+.jmpai-module .widefat td{padding:12px;vertical-align:top;overflow-wrap:anywhere;}
+.jmpai-module .jmpai-module-table{max-width:100%;overflow-x:auto;}
+.jmpai-module .jmpai-version-detail,.jmpai-module details{border:1px solid var(--jmp-border);border-radius:10px;padding:12px;margin:12px 0;}
+.jmpai-module summary{cursor:pointer;color:var(--jmp-primary);font-weight:600;}
+.jmpai-module textarea{font-family:inherit;max-width:100%;}
+.jmpai-module .jmpai-btn:disabled{opacity:.55;cursor:wait;transform:none;}
+
+/* Integrated editorial assessment */
+.jmpai-opt-progress {margin-top:18px;border:1px solid #dbeafe;background:linear-gradient(120deg,#fff,#eff6ff)}
+.jmpai-opt-progress-head{display:flex;align-items:center;gap:14px}
+.jmpai-opt-progress-head p{margin:5px 0;color:#475569}
+.jmpai-opt-progress-head b{margin-inline-start:auto;color:#475569;white-space:nowrap}
+.jmpai-opt-progress-head .jmpai-spinner{width:26px;height:26px;flex-shrink:0;margin:0}
+.jmpai-opt-progress:not([data-outcome="working"]) .jmpai-spinner{display:none}
+.jmpai-opt-progress-track{height:8px;background:#dbeafe;border-radius:20px;overflow:hidden;margin:17px 0 10px}
+.jmpai-opt-progress-track span{height:100%;display:block;background:#2563eb;transition:width .35s ease}
+.jmpai-opt-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.jmpai-opt-steps span{background:#e2e8f0;color:#475569;padding:9px;border-radius:8px;text-align:center;font-size:12px}
+.jmpai-opt-steps .is-active{background:#dbeafe;color:#1d4ed8;font-weight:700}
+.jmpai-opt-steps .is-done{background:#dcfce7;color:#166534}
+.jmpai-opt-progress[data-outcome="partial"],.jmpai-opt-progress[data-outcome="error"]{background:#fff7ed;border-color:#fed7aa}
+.jmpai-opt-seo-audit{background:#f8fafc;border:1px solid #dbeafe;border-radius:14px;padding:18px;margin:12px 0 20px}
+.jmpai-opt-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin:12px 0}
+.jmpai-opt-metrics>div{border:1px solid #e2e8f0;border-radius:10px;background:white;padding:13px;text-align:center}
+.jmpai-opt-metrics strong{display:block;font-size:22px;color:#1e40af}
+.jmpai-opt-metrics small,.jmpai-opt-finding small,.jmpai-opt-seo-badge+small{display:block;color:#475569}
+.jmpai-opt-finding{border:1px solid #e2e8f0;border-radius:10px;background:white;padding:13px;margin:8px 0}
+.jmpai-opt-finding p{margin:6px 0}
+.jmpai-opt-seo-badge{display:inline-block;background:#e0f2fe;color:#075985;padding:5px 8px;border-radius:8px;font-size:12px;font-weight:600}
+.jmpai-opt-seo-badge.has-findings{background:#fff7ed;color:#9a3412}
+.jmpai-opt-list-loading{display:flex;align-items:center;gap:12px;padding:16px}
+.jmpai-opt-list-loading span{height:18px;width:18px;border:3px solid #dbeafe;border-top-color:#2563eb;border-radius:50%;animation:jmpai-opt-spin .8s linear infinite}
+@keyframes jmpai-opt-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.jmpai-opt-list-loading span{animation:none}.jmpai-opt-progress-track span{transition:none}}
