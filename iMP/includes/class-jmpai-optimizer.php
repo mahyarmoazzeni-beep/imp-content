@@ -420,6 +420,15 @@ class JMPAI_Optimizer {
 	 * @return bool
 	 */
 	public static function apply( $post_id, $apply ) {
+		$parsed = self::parse_target_id( $post_id );
+		if ( $parsed['id'] <= 0 ) { return new WP_Error( 'jmpai_invalid_target', 'شناسه محتوای انتخاب‌شده معتبر نیست.' ); }
+		if ( ! JMPAI_Content_Versions::can_edit( $parsed['type'], $parsed['id'] ) ) { return new WP_Error( 'jmpai_forbidden_target', 'شما مجوز ویرایش این محتوا را ندارید.' ); }
+		return JMPAI_Content_Versions::run( $parsed['type'], $parsed['id'], function() use ( $post_id, $apply ) {
+			return self::apply_changes( $post_id, $apply );
+		} );
+	}
+
+	private static function apply_changes( $post_id, $apply ) {
 		$apply  = is_array( $apply ) ? $apply : array();
 		$parsed = self::parse_target_id( $post_id );
 		$done   = array();

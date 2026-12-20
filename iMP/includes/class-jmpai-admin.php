@@ -37,6 +37,7 @@ class JMPAI_Admin {
 		add_submenu_page( 'jmp-ai', __( 'آپدیت محتوای قدیمی', 'jmp-ai' ), __( 'آپدیت محتوا', 'jmp-ai' ), 'edit_posts', 'jmp-ai-optimizer', array( $this, 'render_optimizer' ) );
 		add_submenu_page( 'jmp-ai', __( 'استراتژی محتوایی', 'jmp-ai' ), __( 'استراتژی محتوایی', 'jmp-ai' ), 'edit_posts', 'jmp-ai-strategy', array( $this, 'render_strategy' ) );
 		add_submenu_page( 'jmp-ai', __( 'تاریخچه', 'jmp-ai' ), __( 'تاریخچه', 'jmp-ai' ), 'edit_posts', 'jmp-ai-history', array( $this, 'render_history' ) );
+		add_submenu_page( 'jmp-ai', 'تاریخچه تغییرات محتوا', 'نسخه‌های محتوا', 'manage_options', 'jmp-ai-content-versions', array( $this, 'render_content_versions' ) );
 		add_submenu_page( 'jmp-ai', __( 'تنظیمات', 'jmp-ai' ), __( 'تنظیمات', 'jmp-ai' ), 'manage_options', 'jmp-ai-settings', array( $this, 'render_settings' ) );
 		JMPAI_Updater::instance()->menu();
 	}
@@ -65,6 +66,14 @@ class JMPAI_Admin {
 	public function render_history() {
 		$history = JMPAI_DB::get_history( null, 50 );
 		include JMPAI_PATH . 'templates/history.php';
+	}
+
+	public function render_content_versions() {
+		if ( ! current_user_can( 'manage_options' ) ) { wp_die( 'دسترسی غیرمجاز.' ); }
+		$versions = JMPAI_Content_Versions::recent();
+		$selected = isset( $_GET['version_id'] ) && is_scalar( $_GET['version_id'] ) ? absint( $_GET['version_id'] ) : 0;
+		$version = $selected ? JMPAI_Content_Versions::get( $selected ) : null;
+		include JMPAI_PATH . 'templates/content-versions.php';
 	}
 
 	public function render_settings() {
