@@ -132,3 +132,59 @@ check( is_wp_error( JMPAI_GSC::report( 7 ) ) && 1 === count( $GLOBALS['gsc_reque
 $GLOBALS['gsc_requests'] = array();
 $GLOBALS['gsc_responses'] = array( fake_response( 403, array( 'error_description' => 'fixture-secret' ) ) );
 check( is_wp_error( JMPAI_GSC::report( 7 ) ) && 1 === count( $GLOBALS['gsc_requests'] ), 'GSC token error stops query pipeline' );
+
+// Archive tests use an isolated fake table; no MySQL or Google services are called.
+require __DIR__ . '/../iMP/includes/class-jmpai-gsc-reports.php';
+class Fake_GSC_Archive_DB {
+    public $prefix = 'wp_';
+    public $insert_id = 0;
+    public $rows = array();
+    public $fail_insert = false;
+    public $queries = 0;
+    public function prepare( $query, ...$args ) { return array( $query, $args ); }
+    public function get_var( $prepared ) {
+        $this->queries++;
+        foreach ( $this->rows as $id => $r ) { if ( $r['report_hash'] === $prepared[1][0] && $r['property_hash'] === $prepared[1][1] ) { return $id; } }
+        return null;
+    }
+    public function insert( $table, $data, $formats ) {
+        if ( $this->fail_insert ) { return false; }
+        $this->insert_id++;
+        $this->rows[ $this->insert_id ] = $data + array( 'id' => $this->insert_id );
+        return 1;
+    }
+    public function get_row( $prepared ) {
+        $this->queries++;
+        $r = $this->rows[ $prepared[1][0] ] ?? null;
+        return $r && $r['property_hash'] === $prepared[1][1] ? (object) $r : null;
+    }
+    public function get_results( $prepared ) {
+        $this->queries++;
+        return array_values( array_map( function( $row ) { return (object) $row; }, array_filter( $this->rows, function( $row ) use ( $prepared ) { return $row['property_hash'] === $prepared[1][0]; } ) ) );
+    }
+}
+check( 'high' === $comparison[0]['priority'] && 'low' === $comparison[1]['priority'] && 'unknown' === $comparison[2]['priority'], 'GSC review tiers are explicit and unknown rows are unranked' );
+$GLOBALS['wpdb'] = new Fake_GSC_Archive_DB();
+$archive_report = array( 'periods' => $dates, 'rows' => $comparison, 'current_count' => 3, 'previous_count' => 2 );
+$GLOBALS['caps'] = array();
+check( is_wp_error( JMPAI_GSC_Reports::save( $archive_report, '', 7 ) ) && ! $wpdb->rows && ! $wpdb->queries, 'Archive denies unauthorized save before DB access' );
+check( null === JMPAI_GSC_Reports::get( 1 ) && array() === JMPAI_GSC_Reports::recent(), 'Archive denies unauthorized reads' );
+$GLOBALS['caps'][] = array( 'manage_options', null );
+$archive_report['raw_response'] = 'fixture-secret-not-allowed';
+$saved = JMPAI_GSC_Reports::save( $archive_report, '', 7 );
+check( ! is_wp_error( $saved ) && 1 === $saved['id'] && ! $saved['duplicate'], 'Archive stores first report' );
+check( false === strpos( $wpdb->rows[1]['report_json'], 'fixture-secret-not-allowed' ), 'Archive excludes raw response fields' );
+$same = JMPAI_GSC_Reports::save( $archive_report, '', 7 );
+check( $same['duplicate'] && 1 === $same['id'] && 1 === count( $wpdb->rows ), 'Identical archive save is idempotent' );
+$archive_report['rows'][0]['delta_clicks'] = -21;
+$changed = JMPAI_GSC_Reports::save( $archive_report, '', 7 );
+check( ! $changed['duplicate'] && 2 === $changed['id'] && 2 === count( $wpdb->rows ), 'Changed report retains earlier snapshot' );
+$request_count = count( $GLOBALS['gsc_requests'] );
+$read = JMPAI_GSC_Reports::get( 1 );
+check( 1 === $read['id'] && -20 === $read['report']['rows'][0]['delta_clicks'] && $request_count === count( $GLOBALS['gsc_requests'] ), 'Archived report reads persisted values without Google request' );
+$wpdb->rows[1]['property_hash'] = hash( 'sha256', 'sc-domain:other.example' );
+check( null === JMPAI_GSC_Reports::get( 1 ) && 1 === count( JMPAI_GSC_Reports::recent() ), 'Archive reads isolated by current property' );
+$wpdb->fail_insert = true;
+$archive_report['rows'][0]['delta_clicks'] = -22;
+$failed = JMPAI_GSC_Reports::save( $archive_report, '', 7 );
+check( is_wp_error( $failed ) && 'jmpai_gsc_archive_failed' === $failed->get_error_code(), 'Archive write failure returns error without claiming success' );

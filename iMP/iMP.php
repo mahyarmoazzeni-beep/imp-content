@@ -52,7 +52,7 @@ define( 'JMPAI_FILE', __FILE__ );
 define( 'JMPAI_PATH', plugin_dir_path( __FILE__ ) );
 define( 'JMPAI_URL', plugin_dir_url( __FILE__ ) );
 define( 'JMPAI_BASENAME', plugin_basename( __FILE__ ) );
-define( 'JMPAI_DB_VERSION', '22.7.0' );
+define( 'JMPAI_DB_VERSION', '22.7.1' );
 
 /**
  * بارگذار خودکار کلاس‌ها (PSR-ish).

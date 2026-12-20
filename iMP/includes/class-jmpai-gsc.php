@@ -77,6 +77,22 @@ class JMPAI_GSC {
 		return $out;
 	}
 
+	/** Transparent review tiers, not a Google ranking score. */
+	public static function review_plan( $row ) {
+		$reason = $row['reason'] ?? 'review';
+		$now = $row['current'] ?? null; $old = $row['previous'] ?? null;
+		if ( 'decline' === $reason && $now && $old && $old['clicks'] > 0 ) {
+			$loss = $old['clicks'] - $now['clicks'];
+			$priority = $loss >= 20 && $loss / $old['clicks'] >= 0.3 ? 'high' : 'medium';
+			return array( 'priority' => $priority, 'action' => 'افت مشاهده‌شده را با روند نمایش، تغییر موقعیت، اینتنت و وضعیت ایندکس بررسی کنید؛ عنوان و متن را فقط در صورت نیاز تغییر دهید.' );
+		}
+		if ( 'ctr' === $reason && $now ) {
+			return array( 'priority' => $now['impressions'] >= 500 ? 'medium' : 'low', 'action' => 'تناسب کوئری، عنوان، توضیحات و ظاهر واقعی نتیجه جستجو را بررسی کنید؛ اسنیپت را بی‌دلیل تغییر ندهید.' );
+		}
+		if ( 'missing' === $reason ) { return array( 'priority' => 'unknown', 'action' => 'برای مقایسه معتبر، گزارش دقیق‌تری از همین URL یا کوئری دریافت کنید؛ نبود داده معادل صفر نیست.' ); }
+		return array( 'priority' => 'routine', 'action' => 'پایش دوره‌ای؛ در نبود شواهد کافی تغییر محتوایی پیشنهاد نمی‌شود.' );
+	}
+
 	/** Unreturned rows are unknown, not zero. Opportunities are review candidates, not diagnoses. */
 	public static function compare( $current, $previous ) {
 		$a = self::index( $current ); $b = self::index( $previous ); $out = array();
@@ -87,11 +103,12 @@ class JMPAI_GSC {
 			if ( null === $delta ) { $reason = 'missing'; }
 			elseif ( $old['clicks'] >= 10 && $delta <= -5 && $delta / $old['clicks'] <= -0.2 && $old['impressions'] >= 100 ) { $reason = 'decline'; }
 			elseif ( $now['impressions'] >= 100 && $now['position'] >= 4 && $now['position'] <= 20 && $now['ctr'] !== null && $now['ctr'] < 2 ) { $reason = 'ctr'; }
-			$out[] = array( 'key' => (string) $key, 'current' => $now, 'previous' => $old, 'delta_clicks' => $delta, 'reason' => $reason );
+			$row = array( 'key' => (string) $key, 'current' => $now, 'previous' => $old, 'delta_clicks' => $delta, 'reason' => $reason );
+			$out[] = $row + self::review_plan( $row );
 		}
-		$rank = array( 'decline' => 0, 'ctr' => 1, 'review' => 2, 'missing' => 3 );
+		$rank = array( 'high' => 0, 'medium' => 1, 'low' => 2, 'routine' => 3, 'unknown' => 4 );
 		usort( $out, function( $x, $y ) use ( $rank ) {
-			return ( $rank[ $x['reason'] ] <=> $rank[ $y['reason'] ] ) ?: ( ( $x['delta_clicks'] ?? 0 ) <=> ( $y['delta_clicks'] ?? 0 ) ) ?: strcmp( $x['key'], $y['key'] );
+			return ( $rank[ $x['priority'] ] <=> $rank[ $y['priority'] ] ) ?: ( ( $x['delta_clicks'] ?? 0 ) <=> ( $y['delta_clicks'] ?? 0 ) ) ?: strcmp( $x['key'], $y['key'] );
 		} );
 		return $out;
 	}

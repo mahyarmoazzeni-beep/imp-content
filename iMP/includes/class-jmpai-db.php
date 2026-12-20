@@ -96,6 +96,23 @@ class JMPAI_DB {
 			KEY target (target_type,target_id),
 			KEY created_at (created_at)
 		) {$charset};";
+		$gsc_reports = self::table( 'gsc_reports' );
+		$sql_gsc_reports = "CREATE TABLE {$gsc_reports} (
+			id BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+			property_hash CHAR(64) NOT NULL,
+			report_hash CHAR(64) NOT NULL,
+			page_url TEXT NOT NULL,
+			window_days SMALLINT UNSIGNED NOT NULL,
+			current_start DATE NOT NULL,
+			current_end DATE NOT NULL,
+			report_json LONGTEXT NOT NULL,
+			user_id BIGINT(20) UNSIGNED NOT NULL DEFAULT 0,
+			created_at DATETIME NOT NULL,
+			PRIMARY KEY (id),
+			UNIQUE KEY report_hash (report_hash),
+			KEY property_recent (property_hash,id)
+		) {$charset};";
+		dbDelta( $sql_gsc_reports );
 		dbDelta( $sql_versions );
 		dbDelta( $sql_history );
 		dbDelta( $sql_queue );

@@ -71,13 +71,18 @@ class JMPAI_Admin {
 
 	public function render_gsc() {
 		if ( ! current_user_can( 'manage_options' ) ) { wp_die( 'دسترسی غیرمجاز.' ); }
-		$days = 28; $page_url = ''; $report = null;
+		$days = 28; $page_url = ''; $report = null; $saved = null; $archive = null; $archive_missing = false;
 		if ( isset( $_POST['jmpai_gsc_run'] ) ) {
 			check_admin_referer( 'jmpai_gsc_report' );
 			$days = isset( $_POST['days'] ) && is_scalar( $_POST['days'] ) ? absint( $_POST['days'] ) : 0;
 			$page_url = isset( $_POST['page_url'] ) && is_string( $_POST['page_url'] ) ? trim( wp_unslash( $_POST['page_url'] ) ) : '';
 			$report = JMPAI_GSC::report( $days, $page_url );
+			if ( is_array( $report ) && isset( $_POST['jmpai_gsc_save'] ) && '1' === $_POST['jmpai_gsc_save'] ) { $saved = JMPAI_GSC_Reports::save( $report, $page_url, $days ); }
+		} elseif ( isset( $_GET['gsc_report_id'] ) && is_scalar( $_GET['gsc_report_id'] ) ) {
+			$archive = JMPAI_GSC_Reports::get( absint( $_GET['gsc_report_id'] ) );
+			if ( $archive ) { $report = $archive['report']; $days = $archive['days']; $page_url = $archive['page_url']; } else { $archive_missing = true; }
 		}
+		$archives = JMPAI_GSC_Reports::recent();
 		include JMPAI_PATH . 'templates/gsc.php';
 	}
 
