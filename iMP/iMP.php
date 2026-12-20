@@ -3,7 +3,7 @@
  * Plugin Name: iMP
  * Plugin URI:  https://promptall.ir
  * Description: موتور حرفه‌ای تولید و بهینه‌سازی مقاله، محصول و برگه با صف هیبریدی، سئوی سازگار با Yoast Premium، لینک‌سازی داخلی، تصاویر و جلوگیری از محتوای مشابه؛ با GapGPT، Gemini، OpenAI و DeepSeek/OpenModel.
- * Version: 22.7.3
+ * Version: 22.7.4
  * Author:      Amir2v & امید قدسی زاده
  * Author URI:  https://promptall.ir
  * Text Domain: jmp-ai
@@ -47,7 +47,7 @@ if ( ! function_exists( 'mb_substr_count' ) ) {
 	function mb_substr_count( $haystack, $needle, $encoding = null ) { return substr_count( (string) $haystack, (string) $needle ); }
 }
 
-define( 'JMPAI_VERSION', '22.7.3' );
+define( 'JMPAI_VERSION', '22.7.4' );
 define( 'JMPAI_FILE', __FILE__ );
 define( 'JMPAI_PATH', plugin_dir_path( __FILE__ ) );
 define( 'JMPAI_URL', plugin_dir_url( __FILE__ ) );
@@ -100,7 +100,6 @@ final class JMPAI_Plugin {
 		JMPAI_Schema::instance();
 		add_action( 'admin_post_jmpai_gsc_oauth_start', array( 'JMPAI_GSC_OAuth', 'start' ) );
 		add_action( 'admin_post_jmpai_gsc_oauth_callback', array( 'JMPAI_GSC_OAuth', 'callback' ) );
-		add_action( 'wp_ajax_jmpai_review_inspect', array( 'JMPAI_Serp_Review', 'ajax_inspect' ) );
 		add_action( JMPAI_GSC_Monitor::HOOK, array( 'JMPAI_GSC_Monitor', 'run' ) );
 
 		add_action( 'plugins_loaded', array( $this, 'load_textdomain' ) );
@@ -163,7 +162,6 @@ final class JMPAI_Plugin {
 			)
 		);
 
-		if ( false !== strpos( $hook, 'jmp-ai-serp-review' ) ) { wp_enqueue_script( 'jmpai-review', JMPAI_URL . 'assets/js/review.js', array( 'jmpai-admin' ), JMPAI_VERSION, true ); }
 
 		// پیکربندی موتور AI سمت مرورگر (کلیدها برای استفاده از کانکشن خود کاربر).
 		wp_localize_script( 'jmpai-ai-client', 'JMPAI_AI', self::ai_config() );

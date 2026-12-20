@@ -218,23 +218,17 @@ check( ! JMPAI_GSC_Monitor::in_context() && is_wp_error( JMPAI_GSC::report( 7 ) 
 $GLOBALS['monitor_cron'] = false; $GLOBALS['caps'][] = array( 'manage_options', null );
 check( 1 === count( JMPAI_GSC_Monitor::suggestions() ), 'Monitoring produces a read-only prioritized suggestion' );
 check( true === JMPAI_GSC_Monitor::configure( false ) && ! wp_next_scheduled( JMPAI_GSC_Monitor::HOOK ), 'Opt-out clears scheduled monitor' );
-$organic = JMPAI_Serp_Review::organic( array( 'organic_results' => array( array( 'position' => 2, 'link' => 'https://example.com/b', 'title' => 'B' ), array( 'position' => 1, 'link' => 'https://example.com/a', 'title' => '<b>A</b>' ), array( 'position' => 11, 'link' => 'https://example.com/c', 'title' => 'C' ), array( 'position' => 3, 'link' => 'javascript:alert(1)', 'title' => 'Bad' ) ) ) );
-check( 2 === count( $organic ) && 1 === $organic[0]['position'] && 'A' === $organic[0]['title'], 'SERP keeps only valid top-ten organic positions and strips HTML' );
-define( 'JMPAI_SERPAPI_KEY', 'fixture-serp-key' );
 function wp_remote_get( $url, $args ) { return wp_remote_post( $url, $args ); }
 function wp_safe_remote_get( $url, $args ) { return wp_remote_post( $url, $args ); }
 function wp_remote_retrieve_header( $r, $key ) { return 'text/html; charset=UTF-8'; }
-$GLOBALS['gsc_responses'] = array( fake_response( 200, array( 'organic_results' => array( array( 'position' => 1, 'link' => 'https://example.com/a', 'title' => 'Example' ) ) ) ) );
-$GLOBALS['gsc_requests'] = array();
-$sr = JMPAI_Serp_Review::search( 'pump', 'ir', 'fa' );
-check( ! is_wp_error( $sr ) && 1 === count( $sr['results'] ) && 0 === $GLOBALS['gsc_requests'][0][1]['redirection'] && 0 === strpos( $GLOBALS['gsc_requests'][0][0], 'https://serpapi.com/search.json?' ), 'SERP provider request uses exact endpoint and no redirects' );
+check( ! method_exists( 'JMPAI_Serp_Review', 'search' ) && ! method_exists( 'JMPAI_Serp_Review', 'import' ) && ! method_exists( 'JMPAI_Serp_Review', 'ajax_inspect' ), 'Google SERP functionality removed' );
 $html = '<html><head><title>پمپ صنعتی</title><meta name="description" content="توضیح"><script type="application/ld+json">{"@graph":[{"@type":"Article"}]}</script></head><body><h1>عنوان</h1><p>پاسخ مستقیم</p><h2>کاربرد</h2><img src="a.png"><img src="b.png" alt=""><a href="https://source.example/a">منبع</a></body></html>';
 $f = JMPAI_Editorial_Audit::extract( $html, 'https://example.com/a' );
 check( ! is_wp_error( $f ) && 'پمپ صنعتی' === $f['title'] && 1 === $f['missing_alt'] && 1 === $f['h1_count'] && array( 'Article' ) === $f['schema_types'] && array( 'source.example' ) === $f['external_domains'], 'HTML audit extracts observed evidence and preserves legitimate empty alt' );
 check( is_wp_error( JMPAI_Editorial_Audit::for_post( 12 ) ), 'Editorial audit denies access without object edit capability' );
 
-$urls = implode( "\n", array_map( function( $n ) { return 'https://example.com/result-' . $n; }, range( 1, 10 ) ) );
-$manual = JMPAI_Serp_Review::import( $urls, 'pump', 'ir', 'fa' );
-check( ! is_wp_error( $manual ) && 'manual' === $manual['source'] && 10 === count( $manual['results'] ) && 10 === $manual['results'][9]['position'], 'Manual SERP imports ten observed URLs in supplied order' );
-check( is_wp_error( JMPAI_Serp_Review::import( $urls . "\nhttps://example.com/extra", 'pump', 'ir', 'fa' ) ) && is_wp_error( JMPAI_Serp_Review::import( "https://example.com/a\nhttps://example.com/a", 'pump', 'ir', 'fa' ) ), 'Manual SERP rejects more than ten and duplicate URLs' );
-check( is_wp_error( JMPAI_Serp_Review::import( 'file:///etc/passwd', 'pump', 'ir', 'fa' ) ), 'Manual SERP rejects unsafe URL types' );
+$GLOBALS['gsc_requests'] = array();
+$GLOBALS['gsc_responses'] = array( array( 'status' => 200, 'body' => $html ) );
+$direct = JMPAI_Serp_Review::inspect( 'https://example.com/a' );
+check( ! is_wp_error( $direct ) && 'https://example.com/a' === $direct['source_url'] && 2 === $direct['image_count'] && 1 === $direct['external_links'] && $direct['word_count'] > 0 && 1 === count( $GLOBALS['gsc_requests'] ) && 0 === $GLOBALS['gsc_requests'][0][1]['redirection'] && true === $GLOBALS['gsc_requests'][0][1]['reject_unsafe_urls'], 'Direct competitor fetch extracts data and uses safe HTTP' );
+check( is_wp_error( JMPAI_Serp_Review::inspect( 'file:///etc/passwd' ) ) && 1 === count( $GLOBALS['gsc_requests'] ), 'Direct competitor rejects unsafe URL types before HTTP' );

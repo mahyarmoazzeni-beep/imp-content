@@ -7,17 +7,34 @@ class JMPAI_Editorial_Audit {
 		$doc = new DOMDocument(); $prior = libxml_use_internal_errors( true );
 		try { $ok = $doc->loadHTML( '<?xml encoding="UTF-8">' . $html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING ); } finally { libxml_clear_errors(); libxml_use_internal_errors( $prior ); }
 		if ( ! $ok ) { return new WP_Error( 'jmpai_audit_parse', 'خواندن HTML ناموفق بود.' ); }
-		$title = $doc->getElementsByTagName( 'title' )->item( 0 ); $description = ''; $canonical = ''; $schemas = array(); $invalid_schema = 0; $headings = array(); $external = array(); $missing_alt = 0;
+		$title = $doc->getElementsByTagName( 'title' )->item( 0 ); $description = ''; $robots = ''; $canonical = ''; $schemas = array(); $invalid_schema = 0; $headings = array(); $external = array(); $missing_alt = 0;
 		foreach ( $doc->getElementsByTagName( 'meta' ) as $m ) { if ( 'description' === strtolower( $m->getAttribute( 'name' ) ) ) { $description = $m->getAttribute( 'content' ); break; } }
+		foreach ( $doc->getElementsByTagName( 'meta' ) as $m ) { if ( 'robots' === strtolower( $m->getAttribute( 'name' ) ) ) { $robots = mb_substr( $m->getAttribute( 'content' ), 0, 300 ); break; } }
 		foreach ( $doc->getElementsByTagName( 'link' ) as $l ) { if ( 'canonical' === strtolower( $l->getAttribute( 'rel' ) ) ) { $canonical = $l->getAttribute( 'href' ); break; } }
 		foreach ( $doc->getElementsByTagName( 'script' ) as $script ) { if ( 'application/ld+json' !== strtolower( $script->getAttribute( 'type' ) ) ) { continue; } $json = json_decode( $script->textContent, true ); if ( ! is_array( $json ) ) { $invalid_schema++; continue; } self::schema_types( $json, $schemas ); }
 		$xpath = new DOMXPath( $doc );
 		foreach ( $xpath->query( '//h1|//h2|//h3' ) as $h ) { if ( count( $headings ) >= 60 ) { break; } $headings[] = array( 'tag' => $h->tagName, 'text' => mb_substr( trim( $h->textContent ), 0, 200 ) ); }
 		$host = strtolower( (string) parse_url( $url, PHP_URL_HOST ) );
-		foreach ( $doc->getElementsByTagName( 'a' ) as $a ) { $href = $a->getAttribute( 'href' ); if ( ! JMPAI_GSC::valid_page( $href ) ) { continue; } $h = strtolower( (string) parse_url( $href, PHP_URL_HOST ) ); if ( $h && $h !== $host && count( $external ) < 30 ) { $external[ $h ] = true; } }
+		$internal_links = 0; $external_links = 0;
+		foreach ( $doc->getElementsByTagName( 'a' ) as $a ) {
+			$href = trim( $a->getAttribute( 'href' ) );
+			if ( '' === $href || '#' === substr( $href, 0, 1 ) || preg_match( '/^(mailto|tel|javascript|data):/i', $href ) ) { continue; }
+			if ( 0 === strpos( $href, '//' ) ) { $href = 'https:' . $href; }
+			if ( JMPAI_GSC::valid_page( $href ) ) {
+				$h = strtolower( (string) parse_url( $href, PHP_URL_HOST ) );
+				if ( $h && $h !== $host ) { $external_links++; if ( count( $external ) < 30 ) { $external[ $h ] = true; } }
+				else { $internal_links++; }
+			} elseif ( ! preg_match( '/^[a-z][a-z0-9+.-]*:/i', $href ) ) { $internal_links++; }
+		}
+		// Prefer a main/article container; count visible server-rendered words, not menu/script text.
+		$root = $xpath->query( '//main|//article' )->item( 0 ) ?: $doc->getElementsByTagName( 'body' )->item( 0 );
+		$words = 0; if ( $root ) {
+			$nodes = $xpath->query( './/text()[not(ancestor::script or ancestor::style or ancestor::noscript or ancestor::nav or ancestor::footer or ancestor::header or ancestor::aside or ancestor::*[@hidden])]', $root );
+			foreach ( $nodes as $n ) { $words += preg_match_all( '/[\p{L}\p{N}]+(?:[\x{200C}’-][\p{L}\p{N}]+)*/u', $n->nodeValue, $unused ) ?: 0; }
+		}
 		foreach ( $doc->getElementsByTagName( 'img' ) as $img ) { if ( ! $img->hasAttribute( 'alt' ) ) { $missing_alt++; } } // Empty alt can be legitimate for decorative images.
 		$first = $doc->getElementsByTagName( 'p' )->item( 0 );
-		return array( 'title' => $title ? mb_substr( trim( $title->textContent ), 0, 300 ) : '', 'description' => mb_substr( $description, 0, 500 ), 'canonical' => mb_substr( $canonical, 0, 2048 ), 'h1_count' => $doc->getElementsByTagName( 'h1' )->length, 'headings' => $headings, 'first_paragraph_chars' => $first ? mb_strlen( trim( $first->textContent ) ) : 0, 'external_domains' => array_keys( $external ), 'missing_alt' => $missing_alt, 'schema_types' => array_values( array_unique( $schemas ) ), 'invalid_schema' => $invalid_schema );
+		return array( 'title' => $title ? mb_substr( trim( $title->textContent ), 0, 300 ) : '', 'description' => mb_substr( $description, 0, 500 ), 'canonical' => mb_substr( $canonical, 0, 2048 ), 'h1_count' => $doc->getElementsByTagName( 'h1' )->length, 'headings' => $headings, 'first_paragraph_chars' => $first ? mb_strlen( trim( $first->textContent ) ) : 0, 'external_domains' => array_keys( $external ), 'missing_alt' => $missing_alt, 'schema_types' => array_values( array_unique( $schemas ) ), 'invalid_schema' => $invalid_schema, 'robots' => $robots, 'word_count' => $words, 'image_count' => $doc->getElementsByTagName( 'img' )->length, 'internal_links' => $internal_links, 'external_links' => $external_links );
 	}
 	private static function schema_types( $node, &$types, $depth = 0 ) {
 		if ( $depth > 12 || ! is_array( $node ) || count( $types ) >= 50 ) { return; }

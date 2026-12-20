@@ -13,11 +13,23 @@ class JMPAI_GSC {
 		return is_string( $value ) ? trim( $value ) : '';
 	}
 
-	public static function property() { return self::config( 'PROPERTY' ); }
+	public static function direct_configured() {
+		return self::config( 'CLIENT_ID' ) && self::config( 'CLIENT_SECRET' ) && self::config( 'REFRESH_TOKEN' ) && self::valid_property( self::config( 'PROPERTY' ) );
+	}
+	public static function source() {
+		if ( ! class_exists( 'JMPAI_Site_Kit' ) ) { return 'direct'; }
+		$mode = get_option( 'jmpai_gsc_source', 'auto' );
+		return 'direct' === $mode || ( 'auto' === $mode && self::direct_configured() ) ? 'direct' : 'sitekit';
+	}
+	public static function set_source( $mode ) {
+		if ( ! current_user_can( 'manage_options' ) || ! in_array( $mode, array( 'direct', 'sitekit' ), true ) ) { return new WP_Error( 'jmpai_gsc_source', 'منبع معتبر نیست.' ); }
+		if ( 'direct' === $mode && ! self::direct_configured() && ! JMPAI_GSC_OAuth::client_ready() ) { return new WP_Error( 'jmpai_gsc_source', 'اتصال مستقیم از پیش آماده نشده است.' ); }
+		update_option( 'jmpai_gsc_source', $mode, false ); JMPAI_GSC_Monitor::configure( false ); return true;
+	}
+	public static function property() { return 'sitekit' === self::source() ? JMPAI_Site_Kit::property() : self::config( 'PROPERTY' ); }
 
 	public static function configured() {
-		$property = self::property();
-		return self::config( 'CLIENT_ID' ) && self::config( 'CLIENT_SECRET' ) && self::config( 'REFRESH_TOKEN' ) && self::valid_property( $property );
+		return 'sitekit' === self::source() ? '' !== JMPAI_Site_Kit::property() : self::direct_configured();
 	}
 
 	public static function valid_property( $value ) { return is_string( $value ) && ( preg_match( '/^sc-domain:[a-z0-9.-]+$/iD', $value ) || self::valid_page( $value ) ); }
@@ -121,9 +133,14 @@ class JMPAI_GSC {
 		if ( ! self::configured() ) { return new WP_Error( 'jmpai_gsc_config', 'اتصال سرچ کنسول هنوز تنظیم نشده است.' ); }
 		if ( $page && ! self::valid_page( $page ) ) { return new WP_Error( 'jmpai_gsc_url', 'URL کامل و معتبر وارد کنید.' ); }
 		$periods = self::periods( $days ); if ( is_wp_error( $periods ) ) { return $periods; }
-		$token = self::token(); if ( is_wp_error( $token ) ) { return $token; }
-		$now = self::query( $token, $periods['current'], $page ); if ( is_wp_error( $now ) ) { return $now; }
-		$old = self::query( $token, $periods['previous'], $page ); if ( is_wp_error( $old ) ) { return $old; }
+		if ( 'sitekit' === self::source() ) {
+			$now = JMPAI_Site_Kit::query( $periods['current'], $page ); if ( is_wp_error( $now ) ) { return $now; }
+			$old = JMPAI_Site_Kit::query( $periods['previous'], $page ); if ( is_wp_error( $old ) ) { return $old; }
+		} else {
+			$token = self::token(); if ( is_wp_error( $token ) ) { return $token; }
+			$now = self::query( $token, $periods['current'], $page ); if ( is_wp_error( $now ) ) { return $now; }
+			$old = self::query( $token, $periods['previous'], $page ); if ( is_wp_error( $old ) ) { return $old; }
+		}
 		return array( 'periods' => $periods, 'rows' => self::compare( $now, $old ), 'current_count' => count( $now ), 'previous_count' => count( $old ) );
 	}
 }

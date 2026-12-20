@@ -37,7 +37,8 @@ class JMPAI_Admin {
 		add_submenu_page( 'jmp-ai', __( 'آپدیت محتوای قدیمی', 'jmp-ai' ), __( 'آپدیت محتوا', 'jmp-ai' ), 'edit_posts', 'jmp-ai-optimizer', array( $this, 'render_optimizer' ) );
 		add_submenu_page( 'jmp-ai', __( 'استراتژی محتوایی', 'jmp-ai' ), __( 'استراتژی محتوایی', 'jmp-ai' ), 'edit_posts', 'jmp-ai-strategy', array( $this, 'render_strategy' ) );
 		add_submenu_page( 'jmp-ai', __( 'تاریخچه', 'jmp-ai' ), __( 'تاریخچه', 'jmp-ai' ), 'edit_posts', 'jmp-ai-history', array( $this, 'render_history' ) );
-		add_submenu_page( 'jmp-ai', 'تحلیل رقبا و کیفیت محتوا', 'تحلیل رقبا و SEO', 'manage_options', 'jmp-ai-serp-review', array( $this, 'render_serp_review' ) );
+		add_submenu_page( 'jmp-ai', 'تحلیل صفحه رقیب', 'تحلیل رقبا', 'manage_options', 'jmp-ai-serp-review', array( $this, 'render_serp_review' ) );
+		add_submenu_page( 'jmp-ai', 'ارزیابی محتوای سایت', 'ارزیابی محتوا', 'manage_options', 'jmp-ai-editorial-audit', array( $this, 'render_editorial_audit' ) );
 		add_submenu_page( 'jmp-ai', 'سرچ کنسول', 'سرچ کنسول', 'manage_options', 'jmp-ai-gsc', array( $this, 'render_gsc' ) );
 		add_submenu_page( 'jmp-ai', 'تاریخچه تغییرات محتوا', 'نسخه‌های محتوا', 'manage_options', 'jmp-ai-content-versions', array( $this, 'render_content_versions' ) );
 		add_submenu_page( 'jmp-ai', __( 'تنظیمات', 'jmp-ai' ), __( 'تنظیمات', 'jmp-ai' ), 'manage_options', 'jmp-ai-settings', array( $this, 'render_settings' ) );
@@ -72,15 +73,24 @@ class JMPAI_Admin {
 
 	public function render_serp_review() {
 		if ( ! current_user_can( 'manage_options' ) ) { wp_die( 'دسترسی غیرمجاز.' ); }
-		$serp = null; $competitor = null; $audit = null; $query = ''; $country = 'ir'; $language = 'fa'; $url = ''; $post_id = 0; $manual_urls = '';
-		if ( isset( $_POST['jmpai_review_action'] ) && is_string( $_POST['jmpai_review_action'] ) ) {
+		$competitor = null; $url = '';
+		if ( isset( $_POST['jmpai_review_action'] ) && 'inspect' === $_POST['jmpai_review_action'] ) {
 			check_admin_referer( 'jmpai_review' );
-			$action = $_POST['jmpai_review_action'];
-			if ( in_array( $action, array( 'serp', 'import' ), true ) ) { $query = isset( $_POST['query'] ) && is_string( $_POST['query'] ) ? sanitize_text_field( wp_unslash( $_POST['query'] ) ) : ''; $country = isset( $_POST['country'] ) && is_string( $_POST['country'] ) ? sanitize_key( $_POST['country'] ) : ''; $language = isset( $_POST['language'] ) && is_string( $_POST['language'] ) ? sanitize_key( $_POST['language'] ) : '';  $manual_urls = isset( $_POST['manual_urls'] ) && is_string( $_POST['manual_urls'] ) ? trim( wp_unslash( $_POST['manual_urls'] ) ) : ''; $serp = 'import' === $action ? JMPAI_Serp_Review::import( $manual_urls, $query, $country, $language ) : JMPAI_Serp_Review::search( $query, $country, $language ); }
-			elseif ( 'inspect' === $action ) { $url = isset( $_POST['url'] ) && is_string( $_POST['url'] ) ? trim( wp_unslash( $_POST['url'] ) ) : ''; $competitor = JMPAI_Serp_Review::inspect( $url ); }
-			elseif ( 'audit' === $action ) { $post_id = isset( $_POST['post_id'] ) && is_scalar( $_POST['post_id'] ) ? absint( $_POST['post_id'] ) : 0; $audit = JMPAI_Editorial_Audit::for_post( $post_id ); }
+			$url = isset( $_POST['url'] ) && is_string( $_POST['url'] ) ? trim( wp_unslash( $_POST['url'] ) ) : '';
+			$competitor = JMPAI_Serp_Review::inspect( $url );
 		}
 		include JMPAI_PATH . 'templates/serp-review.php';
+	}
+
+	public function render_editorial_audit() {
+		if ( ! current_user_can( 'manage_options' ) ) { wp_die( 'دسترسی غیرمجاز.' ); }
+		$audit = null; $post_id = 0;
+		if ( isset( $_POST['jmpai_review_action'] ) && 'audit' === $_POST['jmpai_review_action'] ) {
+			check_admin_referer( 'jmpai_review' );
+			$post_id = isset( $_POST['post_id'] ) && is_scalar( $_POST['post_id'] ) ? absint( $_POST['post_id'] ) : 0;
+			$audit = JMPAI_Editorial_Audit::for_post( $post_id );
+		}
+		include JMPAI_PATH . 'templates/editorial-audit.php';
 	}
 
 	public function render_gsc() {
@@ -90,12 +100,12 @@ class JMPAI_Admin {
 		if ( isset( $_POST['jmpai_gsc_connection'] ) && is_string( $_POST['jmpai_gsc_connection'] ) ) {
 			check_admin_referer( 'jmpai_gsc_connection' );
 			$action = $_POST['jmpai_gsc_connection'];
-			if ( 'client' === $action ) { $id = isset( $_POST['client_id'] ) && is_string( $_POST['client_id'] ) ? trim( wp_unslash( $_POST['client_id'] ) ) : ''; $secret = isset( $_POST['client_secret'] ) && is_string( $_POST['client_secret'] ) ? trim( wp_unslash( $_POST['client_secret'] ) ) : ''; $oauth_result = JMPAI_GSC_OAuth::save_client( $id, $secret ); }
-			elseif ( 'disconnect' === $action ) { $oauth_result = JMPAI_GSC_OAuth::disconnect(); }
-			elseif ( 'select' === $action ) { $property = isset( $_POST['property'] ) && is_string( $_POST['property'] ) ? wp_unslash( $_POST['property'] ) : ''; $oauth_result = JMPAI_GSC_OAuth::select( $property ); }
-			elseif ( 'properties' === $action ) { $properties = JMPAI_GSC_OAuth::properties(); }
+			if ( in_array( $action, array( 'sitekit', 'direct' ), true ) ) { $oauth_result = JMPAI_GSC::set_source( $action ); }
+			elseif ( 'direct' === JMPAI_GSC::source() && 'disconnect' === $action ) { $oauth_result = JMPAI_GSC_OAuth::disconnect(); }
+			elseif ( 'direct' === JMPAI_GSC::source() && 'select' === $action ) { $property = isset( $_POST['property'] ) && is_string( $_POST['property'] ) ? wp_unslash( $_POST['property'] ) : ''; $oauth_result = JMPAI_GSC_OAuth::select( $property ); }
+			elseif ( 'direct' === JMPAI_GSC::source() && 'properties' === $action ) { $properties = JMPAI_GSC_OAuth::properties(); }
 		}
-		if ( isset( $_GET['gsc_oauth'] ) && 'connected' === $_GET['gsc_oauth'] ) { $properties = JMPAI_GSC_OAuth::properties(); }
+		if ( 'direct' === JMPAI_GSC::source() && isset( $_GET['gsc_oauth'] ) && 'connected' === $_GET['gsc_oauth'] ) { $properties = JMPAI_GSC_OAuth::properties(); }
 		if ( isset( $_POST['jmpai_gsc_monitor'] ) ) { check_admin_referer( 'jmpai_gsc_monitor' ); $monitor_result = JMPAI_GSC_Monitor::configure( isset( $_POST['monitor_enabled'] ) && '1' === $_POST['monitor_enabled'] ); }
 		if ( isset( $_POST['jmpai_gsc_run'] ) ) {
 			check_admin_referer( 'jmpai_gsc_report' );
