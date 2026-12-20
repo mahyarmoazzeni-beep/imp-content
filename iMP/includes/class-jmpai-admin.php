@@ -37,6 +37,7 @@ class JMPAI_Admin {
 		add_submenu_page( 'jmp-ai', __( 'آپدیت محتوای قدیمی', 'jmp-ai' ), __( 'آپدیت محتوا', 'jmp-ai' ), 'edit_posts', 'jmp-ai-optimizer', array( $this, 'render_optimizer' ) );
 		add_submenu_page( 'jmp-ai', __( 'استراتژی محتوایی', 'jmp-ai' ), __( 'استراتژی محتوایی', 'jmp-ai' ), 'edit_posts', 'jmp-ai-strategy', array( $this, 'render_strategy' ) );
 		add_submenu_page( 'jmp-ai', __( 'تاریخچه', 'jmp-ai' ), __( 'تاریخچه', 'jmp-ai' ), 'edit_posts', 'jmp-ai-history', array( $this, 'render_history' ) );
+		add_submenu_page( 'jmp-ai', 'تحلیل رقبا و کیفیت محتوا', 'تحلیل رقبا و SEO', 'manage_options', 'jmp-ai-serp-review', array( $this, 'render_serp_review' ) );
 		add_submenu_page( 'jmp-ai', 'سرچ کنسول', 'سرچ کنسول', 'manage_options', 'jmp-ai-gsc', array( $this, 'render_gsc' ) );
 		add_submenu_page( 'jmp-ai', 'تاریخچه تغییرات محتوا', 'نسخه‌های محتوا', 'manage_options', 'jmp-ai-content-versions', array( $this, 'render_content_versions' ) );
 		add_submenu_page( 'jmp-ai', __( 'تنظیمات', 'jmp-ai' ), __( 'تنظیمات', 'jmp-ai' ), 'manage_options', 'jmp-ai-settings', array( $this, 'render_settings' ) );
@@ -69,9 +70,23 @@ class JMPAI_Admin {
 		include JMPAI_PATH . 'templates/history.php';
 	}
 
+	public function render_serp_review() {
+		if ( ! current_user_can( 'manage_options' ) ) { wp_die( 'دسترسی غیرمجاز.' ); }
+		$serp = null; $competitor = null; $audit = null; $query = ''; $country = 'ir'; $language = 'fa'; $url = ''; $post_id = 0;
+		if ( isset( $_POST['jmpai_review_action'] ) && is_string( $_POST['jmpai_review_action'] ) ) {
+			check_admin_referer( 'jmpai_review' );
+			$action = $_POST['jmpai_review_action'];
+			if ( 'serp' === $action ) { $query = isset( $_POST['query'] ) && is_string( $_POST['query'] ) ? sanitize_text_field( wp_unslash( $_POST['query'] ) ) : ''; $country = isset( $_POST['country'] ) && is_string( $_POST['country'] ) ? sanitize_key( $_POST['country'] ) : ''; $language = isset( $_POST['language'] ) && is_string( $_POST['language'] ) ? sanitize_key( $_POST['language'] ) : '';  $serp = JMPAI_Serp_Review::search( $query, $country, $language ); }
+			elseif ( 'inspect' === $action ) { $url = isset( $_POST['url'] ) && is_string( $_POST['url'] ) ? trim( wp_unslash( $_POST['url'] ) ) : ''; $competitor = JMPAI_Serp_Review::inspect( $url ); }
+			elseif ( 'audit' === $action ) { $post_id = isset( $_POST['post_id'] ) && is_scalar( $_POST['post_id'] ) ? absint( $_POST['post_id'] ) : 0; $audit = JMPAI_Editorial_Audit::for_post( $post_id ); }
+		}
+		include JMPAI_PATH . 'templates/serp-review.php';
+	}
+
 	public function render_gsc() {
 		if ( ! current_user_can( 'manage_options' ) ) { wp_die( 'دسترسی غیرمجاز.' ); }
-		$days = 28; $page_url = ''; $report = null; $saved = null; $archive = null; $archive_missing = false;
+		$days = 28; $page_url = ''; $report = null; $saved = null; $archive = null; $archive_missing = false; $monitor_result = null;
+		if ( isset( $_POST['jmpai_gsc_monitor'] ) ) { check_admin_referer( 'jmpai_gsc_monitor' ); $monitor_result = JMPAI_GSC_Monitor::configure( isset( $_POST['monitor_enabled'] ) && '1' === $_POST['monitor_enabled'] ); }
 		if ( isset( $_POST['jmpai_gsc_run'] ) ) {
 			check_admin_referer( 'jmpai_gsc_report' );
 			$days = isset( $_POST['days'] ) && is_scalar( $_POST['days'] ) ? absint( $_POST['days'] ) : 0;
@@ -83,6 +98,7 @@ class JMPAI_Admin {
 			if ( $archive ) { $report = $archive['report']; $days = $archive['days']; $page_url = $archive['page_url']; } else { $archive_missing = true; }
 		}
 		$archives = JMPAI_GSC_Reports::recent();
+		$monitor_last = JMPAI_GSC_Monitor::last(); $suggestions = JMPAI_GSC_Monitor::suggestions();
 		include JMPAI_PATH . 'templates/gsc.php';
 	}
 

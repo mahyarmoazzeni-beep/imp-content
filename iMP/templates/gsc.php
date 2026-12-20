@@ -44,6 +44,12 @@ $metric = function( $row, $key, $decimals = 0, $suffix = '' ) { return ! is_arra
 			</tbody>
 		</table></div>
 	<?php endif; ?>
+	<h2>پایش روزانه و صف پیشنهادی بررسی</h2>
+	<form method="post"><?php wp_nonce_field( 'jmpai_gsc_monitor' ); ?><label><input type="checkbox" name="monitor_enabled" value="1" <?php checked( JMPAI_GSC_Monitor::enabled() ); ?> /> دریافت و ذخیره گزارش ۲۸ روزه صفحات، روزانه با WP-Cron</label> <button class="button" name="jmpai_gsc_monitor" value="1">ذخیره تنظیم پایش</button></form>
+	<?php if ( is_wp_error( $monitor_result ) ) : ?><p><?php echo esc_html( $monitor_result->get_error_message() ); ?></p><?php elseif ( true === $monitor_result ) : ?><p>تنظیم ثبت شد.</p><?php endif; ?>
+	<?php if ( $monitor_last ) : ?><p>آخرین تلاش: <?php echo esc_html( $monitor_last['time'] ); ?> — <?php echo ! empty( $monitor_last['ok'] ) ? 'موفق' : 'ناموفق؛ اتصال را بررسی کنید'; ?></p><?php endif; ?>
+	<?php if ( $suggestions ) : ?><table class="widefat striped"><thead><tr><th>صفحه</th><th>اولویت</th><th>اقدام پیشنهادی</th></tr></thead><tbody><?php foreach ( $suggestions as $item ) : ?><tr><td><?php echo esc_html( $item['key'] ); ?></td><td><?php echo esc_html( $priorities[ $item['priority'] ] ); ?></td><td><?php echo esc_html( $item['action'] ); ?></td></tr><?php endforeach; ?></tbody></table><?php else : ?><p>پیشنهاد اولویت‌دار از آخرین اجرای موفق موجود نیست.</p><?php endif; ?>
+	<p>این فهرست حداکثر ۳۰ پیشنهاد از آخرین پایش موفق است؛ صف انتشار یا تولید خودکار نیست. اجرای زمان‌بندی به WP-Cron وابسته است.</p>
 	<h2>تاریخچه گزارش‌ها</h2>
 	<p>۵۰ گزارش ذخیره‌شده اخیر برای Property فعلی؛ مشاهده گزارش بایگانی به درخواست جدید گوگل نیاز ندارد.</p>
 	<table class="widefat striped"><thead><tr><th>نوع/صفحه</th><th>بازه جاری</th><th>تاریخ ذخیره</th><th>کاربر</th><th>گزارش</th></tr></thead><tbody>

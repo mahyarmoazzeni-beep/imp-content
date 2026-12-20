@@ -188,3 +188,47 @@ $wpdb->fail_insert = true;
 $archive_report['rows'][0]['delta_clicks'] = -22;
 $failed = JMPAI_GSC_Reports::save( $archive_report, '', 7 );
 check( is_wp_error( $failed ) && 'jmpai_gsc_archive_failed' === $failed->get_error_code(), 'Archive write failure returns error without claiming success' );
+
+// Monitor, SERP and editorial audit regression tests; still no real external HTTP requests.
+require __DIR__ . '/../iMP/includes/class-jmpai-gsc-monitor.php';
+require __DIR__ . '/../iMP/includes/class-jmpai-editorial-audit.php';
+require __DIR__ . '/../iMP/includes/class-jmpai-serp-review.php';
+define( 'HOUR_IN_SECONDS', 3600 );
+$GLOBALS['monitor_options'] = array(); $GLOBALS['monitor_cron'] = false; $GLOBALS['monitor_schedule'] = array(); $GLOBALS['monitor_transients'] = array();
+function get_option( $key, $default = false ) { return $GLOBALS['monitor_options'][ $key ] ?? $default; }
+function update_option( $key, $value, $autoload = null ) { $GLOBALS['monitor_options'][ $key ] = $value; return true; }
+function wp_doing_cron() { return $GLOBALS['monitor_cron']; }
+function wp_next_scheduled( $hook ) { return $GLOBALS['monitor_schedule'][ $hook ] ?? false; }
+function wp_schedule_event( $ts, $repeat, $hook ) { $GLOBALS['monitor_schedule'][ $hook ] = $ts; return true; }
+function wp_clear_scheduled_hook( $hook ) { unset( $GLOBALS['monitor_schedule'][ $hook ] ); }
+function get_transient( $key ) { return $GLOBALS['monitor_transients'][ $key ] ?? false; }
+function set_transient( $key, $v, $ttl ) { $GLOBALS['monitor_transients'][ $key ] = $v; }
+function delete_transient( $key ) { unset( $GLOBALS['monitor_transients'][ $key ] ); }
+check( ! JMPAI_GSC_Monitor::enabled(), 'Monitor is off by default' );
+check( true === JMPAI_GSC_Monitor::configure( true ) && wp_next_scheduled( JMPAI_GSC_Monitor::HOOK ), 'Admin opt-in schedules daily monitor' );
+$GLOBALS['gsc_requests'] = array(); $GLOBALS['caps'] = array();
+JMPAI_GSC_Monitor::run();
+check( ! $GLOBALS['gsc_requests'], 'Monitor refuses ordinary non-cron invocation' );
+$GLOBALS['monitor_cron'] = true;
+$GLOBALS['wpdb'] = new Fake_GSC_Archive_DB();
+$GLOBALS['gsc_responses'] = array( fake_response( 200, array( 'access_token' => 'fixture-access', 'scope' => JMPAI_GSC::SCOPE ) ), fake_response( 200, array( 'rows' => array( gsc_row( 'https://example.com/a', 10, 200, 8 ) ) ) ), fake_response( 200, array( 'rows' => array( gsc_row( 'https://example.com/a', 35, 300, 6 ) ) ) ) );
+JMPAI_GSC_Monitor::run();
+check( 1 === count( $wpdb->rows ) && ! empty( get_option( 'jmpai_gsc_monitor_last' )['ok'] ), 'Cron records successful read-only report' );
+check( ! JMPAI_GSC_Monitor::in_context() && is_wp_error( JMPAI_GSC::report( 7 ) ), 'Cron authorization is confined to monitor callback' );
+$GLOBALS['monitor_cron'] = false; $GLOBALS['caps'][] = array( 'manage_options', null );
+check( 1 === count( JMPAI_GSC_Monitor::suggestions() ), 'Monitoring produces a read-only prioritized suggestion' );
+check( true === JMPAI_GSC_Monitor::configure( false ) && ! wp_next_scheduled( JMPAI_GSC_Monitor::HOOK ), 'Opt-out clears scheduled monitor' );
+$organic = JMPAI_Serp_Review::organic( array( 'organic_results' => array( array( 'position' => 2, 'link' => 'https://example.com/b', 'title' => 'B' ), array( 'position' => 1, 'link' => 'https://example.com/a', 'title' => '<b>A</b>' ), array( 'position' => 11, 'link' => 'https://example.com/c', 'title' => 'C' ), array( 'position' => 3, 'link' => 'javascript:alert(1)', 'title' => 'Bad' ) ) ) );
+check( 2 === count( $organic ) && 1 === $organic[0]['position'] && 'A' === $organic[0]['title'], 'SERP keeps only valid top-ten organic positions and strips HTML' );
+define( 'JMPAI_SERPAPI_KEY', 'fixture-serp-key' );
+function wp_remote_get( $url, $args ) { return wp_remote_post( $url, $args ); }
+function wp_safe_remote_get( $url, $args ) { return wp_remote_post( $url, $args ); }
+function wp_remote_retrieve_header( $r, $key ) { return 'text/html; charset=UTF-8'; }
+$GLOBALS['gsc_responses'] = array( fake_response( 200, array( 'organic_results' => array( array( 'position' => 1, 'link' => 'https://example.com/a', 'title' => 'Example' ) ) ) ) );
+$GLOBALS['gsc_requests'] = array();
+$sr = JMPAI_Serp_Review::search( 'pump', 'ir', 'fa' );
+check( ! is_wp_error( $sr ) && 1 === count( $sr['results'] ) && 0 === $GLOBALS['gsc_requests'][0][1]['redirection'] && 0 === strpos( $GLOBALS['gsc_requests'][0][0], 'https://serpapi.com/search.json?' ), 'SERP provider request uses exact endpoint and no redirects' );
+$html = '<html><head><title>پمپ صنعتی</title><meta name="description" content="توضیح"><script type="application/ld+json">{"@graph":[{"@type":"Article"}]}</script></head><body><h1>عنوان</h1><p>پاسخ مستقیم</p><h2>کاربرد</h2><img src="a.png"><img src="b.png" alt=""><a href="https://source.example/a">منبع</a></body></html>';
+$f = JMPAI_Editorial_Audit::extract( $html, 'https://example.com/a' );
+check( ! is_wp_error( $f ) && 'پمپ صنعتی' === $f['title'] && 1 === $f['missing_alt'] && 1 === $f['h1_count'] && array( 'Article' ) === $f['schema_types'] && array( 'source.example' ) === $f['external_domains'], 'HTML audit extracts observed evidence and preserves legitimate empty alt' );
+check( is_wp_error( JMPAI_Editorial_Audit::for_post( 12 ) ), 'Editorial audit denies access without object edit capability' );

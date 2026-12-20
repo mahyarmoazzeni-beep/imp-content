@@ -114,7 +114,7 @@ class JMPAI_GSC {
 	}
 
 	public static function report( $days, $page = '' ) {
-		if ( ! current_user_can( 'manage_options' ) ) { return new WP_Error( 'jmpai_gsc_forbidden', 'دسترسی غیرمجاز.' ); }
+		if ( ! current_user_can( 'manage_options' ) && ! ( class_exists( 'JMPAI_GSC_Monitor' ) && JMPAI_GSC_Monitor::in_context() ) ) { return new WP_Error( 'jmpai_gsc_forbidden', 'دسترسی غیرمجاز.' ); }
 		if ( ! self::configured() ) { return new WP_Error( 'jmpai_gsc_config', 'اتصال سرچ کنسول هنوز تنظیم نشده است.' ); }
 		if ( $page && ! self::valid_page( $page ) ) { return new WP_Error( 'jmpai_gsc_url', 'URL کامل و معتبر وارد کنید.' ); }
 		$periods = self::periods( $days ); if ( is_wp_error( $periods ) ) { return $periods; }

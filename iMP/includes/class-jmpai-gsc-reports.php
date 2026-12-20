@@ -11,7 +11,7 @@ class JMPAI_GSC_Reports {
 	/** A content hash makes identical snapshots idempotent; changed data creates a new record. */
 	public static function save( $report, $page, $days ) {
 		global $wpdb;
-		if ( ! self::allowed() ) { return new WP_Error( 'jmpai_gsc_archive_forbidden', 'دسترسی غیرمجاز.' ); }
+		if ( ! self::allowed() && ! ( class_exists( 'JMPAI_GSC_Monitor' ) && JMPAI_GSC_Monitor::in_context() && '' !== JMPAI_GSC::property() ) ) { return new WP_Error( 'jmpai_gsc_archive_forbidden', 'دسترسی غیرمجاز.' ); }
 		if ( ! in_array( $days, array( 7, 28, 90 ), true ) || ( '' !== $page && ! JMPAI_GSC::valid_page( $page ) ) || ! is_array( $report ) || ! isset( $report['periods']['current']['startDate'], $report['periods']['current']['endDate'], $report['periods']['previous']['startDate'], $report['periods']['previous']['endDate'], $report['rows'], $report['current_count'], $report['previous_count'] ) || ! is_array( $report['rows'] ) || count( $report['rows'] ) > 2 * JMPAI_GSC::ROW_LIMIT ) {
 			return new WP_Error( 'jmpai_gsc_archive_invalid', 'گزارش برای ذخیره معتبر نیست.' );
 		}
