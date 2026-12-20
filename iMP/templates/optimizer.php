@@ -5,7 +5,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 $has_woo = class_exists( 'WooCommerce' ) || post_type_exists( 'product' );
 ?>
 <div class="wrap jmpai-studio jmpai-optimizer-page" dir="rtl">
-	<h1>♻️ آپدیت خودکار محتوای قدیمی</h1>
+	<h1>♻️ آپدیت و ارزیابی محتوای سایت</h1>
 	<div class="jmpai-card">
 		<p class="jmpai-hint">نوع محتوا را انتخاب و فهرست را بارگذاری کنید. سپس یک مورد را برای تحلیل انتخاب کنید تا پیشنهادهای جامع بهبود سئو (عنوان، موضوع، متا، محتوای تکمیلی، جدول، FAQ، لینک داخلی، کلمات کلیدی) دریافت و انتخابی اعمال کنید. این تحلیل شامل چکیده محتوا، چیدمان/ساختار، تکمیل اطلاعات کاربردی، FAQ و ALT تصاویر است.</p>
 
@@ -42,8 +42,8 @@ $has_woo = class_exists( 'WooCommerce' ) || post_type_exists( 'product' );
 			<span id="jmpai-opt-count" class="jmpai-hint"></span>
 		</div>
 		<table class="wp-list-table widefat fixed striped" style="margin-top:14px;">
-			<thead><tr><th>عنوان</th><th>نوع</th><th>کلمات</th><th>آخرین ویرایش</th><th>عملیات</th></tr></thead>
-			<tbody id="jmpai-opt-body"><tr><td colspan="5">برای شروع فهرست را بارگذاری کنید.</td></tr></tbody>
+			<thead><tr><th>عنوان</th><th>نوع</th><th>کلمات</th><th>آخرین ویرایش</th><th>بررسی اولیه سئو</th><th>عملیات</th></tr></thead>
+			<tbody id="jmpai-opt-body"><tr><td colspan="6">در حال بارگذاری فهرست…</td></tr></tbody>
 		</table>
 		<div class="jmpai-pagination" id="jmpai-opt-pagination" style="margin-top:14px;display:none;gap:8px;align-items:center;flex-wrap:wrap;">
 			<button type="button" class="jmpai-btn jmpai-btn-ghost" id="jmpai-opt-prev">‹ قبلی</button>
@@ -52,8 +52,20 @@ $has_woo = class_exists( 'WooCommerce' ) || post_type_exists( 'product' );
 		</div>
 	</div>
 
+	<div id="jmpai-opt-progress" class="jmpai-card jmpai-hidden jmpai-opt-progress" role="status" aria-live="polite">
+		<div class="jmpai-opt-progress-head"><div class="jmpai-spinner"></div><div><strong id="jmpai-opt-progress-title">تحلیل محتوا</strong><p id="jmpai-opt-progress-detail"></p></div><b id="jmpai-opt-elapsed"></b></div>
+		<div class="jmpai-opt-progress-track"><span></span></div>
+		<div class="jmpai-opt-steps"><span>خواندن و ارزیابی محتوا</span><span>تحلیل هوش مصنوعی</span><span>بازبینی پیشنهادها</span></div>
+	</div>
 	<div id="jmpai-opt-analysis" class="jmpai-card jmpai-hidden" style="margin-top:18px;">
-		<h3>پیشنهادهای بهبود</h3>
+		<h3>گزارش تحلیل و پیشنهادهای بهبود</h3>
+		<section id="jmpai-opt-seo-audit" class="jmpai-opt-seo-audit jmpai-hidden">
+			<h3>ارزیابی سئو، ساختار و کیفیت محتوا</h3>
+			<p class="jmpai-hint" id="jmpai-opt-audit-scope"></p>
+			<div id="jmpai-opt-audit-metrics" class="jmpai-opt-metrics"></div>
+			<h4>یافته‌های قابل مشاهده</h4><div id="jmpai-opt-audit-findings"></div>
+			<h4>اقدامات پیشنهادی برای بهبود محتوا</h4><div id="jmpai-opt-recommendations"></div>
+		</section>
 		<div id="jmpai-opt-notes" class="jmpai-hint"></div>
 
 		<div class="jmpai-opt-field" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px;margin:12px 0;">

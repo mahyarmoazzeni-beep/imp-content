@@ -172,9 +172,10 @@ class JMPAI_Optimizer {
 	 */
 	public static function analyze_prompt( $post_id, $target_type = 'post', $user_context = '' ) {
 		$parsed = self::parse_target_id( $post_id );
+		if ( ! JMPAI_Content_Versions::can_edit( $parsed['type'], $parsed['id'] ) ) { return new WP_Error( 'jmpai_forbidden_target', 'مجوز ویرایش این محتوا وجود ندارد.' ); }
 		$context = trim( sanitize_textarea_field( $user_context ) );
 
-		if ( 'category' === $target_type || 'category' === $parsed['type'] ) {
+		if ( 'category' === $parsed['type'] ) {
 			$term_id = $parsed['id'];
 			$term = get_term( $term_id );
 			if ( ! $term || is_wp_error( $term ) ) { return new WP_Error( 'jmpai_opt', __( 'دسته‌بندی یافت نشد.', 'jmp-ai' ) ); }
@@ -189,13 +190,15 @@ class JMPAI_Optimizer {
 		}
 
 		$post = get_post( $parsed['id'] );
-		if ( ! $post ) { return new WP_Error( 'jmpai_opt', __( 'پست یافت نشد.', 'jmp-ai' ) ); }
+		if ( ! $post || ! in_array( $post->post_type, array( 'post', 'page', 'product' ), true ) ) { return new WP_Error( 'jmpai_opt', __( 'پست یافت نشد.', 'jmp-ai' ) ); }
 		$post_id    = $post->ID;
 		$is_product = ( 'product' === $post->post_type );
 		$is_page    = ( 'page' === $post->post_type );
 		$kind_fa    = $is_product ? 'صفحه محصول ووکامرس' : ( $is_page ? 'برگه' : 'مقاله' );
 		$content    = wp_strip_all_tags( $post->post_content );
-		$content    = mb_substr( $content, 0, 5200, 'UTF-8' );
+		$full_words = self::word_count( $content );
+		$limit = 'post' === $post->post_type ? 24000 : 5200;
+		if ( mb_strlen( $content, 'UTF-8' ) > $limit ) { $content = mb_substr( $content, 0, $limit, 'UTF-8' ) . "\n[متن برای تحلیل کوتاه شده است؛ درباره بخش‌های دیده‌نشده ادعای قطعی نکن.]"; }
 		$links      = JMPAI_Site_Scanner::relevant_links( trim( $context . ' ' . $post->post_title ), 12 );
 		$links_txt  = '';
 		foreach ( $links as $l ) {
@@ -205,7 +208,7 @@ class JMPAI_Optimizer {
 		if ( ! $links_txt ) { $links_txt = "هیچ لینک مرتبط معتبری در اسکن فعلی پیدا نشد.\n"; }
 
 		$has_table  = ( false !== stripos( $post->post_content, '<table' ) ) ? 'دارد' : 'ندارد';
-		$word_count = self::word_count( $content );
+		$word_count = $full_words;
 		$cur_meta   = get_post_meta( $post_id, '_yoast_wpseo_metadesc', true );
 		$images_info = self::image_alt_report( $post_id, $post->post_content );
 		$images_txt  = '';
@@ -253,12 +256,16 @@ class JMPAI_Optimizer {
 
 		if ( $is_product ) {
 			$user .= "نوع خروجی حتماً محصول‌محور باشد، نه مقاله عمومی. add_content باید توضیحات فروشگاهی مفید شامل معرفی روشن محصول، کاربردها، مزایا، موارد استفاده، نکات انتخاب/استفاده و محدودیت‌های واقعی باشد. suggested_table باید جدول مشخصات محصول با مقادیر واقعیِ داده‌شده باشد و هیچ مشخصه یا عددی را اختراع نکند. FAQ باید ۴ تا ۷ سؤال اختصاصی خرید، کاربرد، سازگاری، استفاده یا نگهداری همین محصول با پاسخ‌های ۲ تا ۴ جمله‌ای و غیرتکراری باشد.\n";
+		} elseif ( 'post' === $post->post_type ) {
+			$audit = JMPAI_Editorial_Audit::for_post( $post_id );
+			if ( ! is_wp_error( $audit ) ) { $user .= "\nشواهد سئوی متن ذخیره‌شده: " . wp_json_encode( $audit, JSON_UNESCAPED_UNICODE ) . "\n"; }
+			$user .= "اصل User-first، Search Intent، SEO، AEO، GEO و E-E-A-T را یکپارچه رعایت کن. پاسخ مستقیم، دقت، شکاف موضوعی واقعی، منابع معتبر و تجربه کاربر را بررسی کن. فقط بهبود ضروری و غیرتکراری بده؛ عنوان، متا و H1 موفق را حفظ کن مگر دلیل روشن داری. FAQ، جدول، لینک و متن تکمیلی اجباری نیست؛ در صورت عدم نیاز رشته یا آرایه خالی بده. برای هر توصیه شاهد از متن، محل دقیق درج/اصلاح و اقدام مشخص بنویس. داده SERP، سرچ کنسول، رتبه، کنیبالیزیشن یا صحت منابع بیرونی را بدون شواهد ادعا نکن. تغییرات دقیق داخل متن فقط پیشنهاد هستند؛ افزودن متن توسط برنامه به انتهای مقاله است.\n";
 		} else {
 			$user .= "نوع خروجی حتماً مقاله/برگه آموزشی باشد. add_content باید بخش‌های دانشی و کاربردی ناقص را تکمیل کند. suggested_table باید جدول موضوعی واقعی برای مقایسه، مراحل، معیارها یا جمع‌بندی نکات همین محتوا باشد. FAQ باید ۴ تا ۷ سؤال مشخص و مرتبط با نیت جستجو، هر پاسخ ۲ تا ۴ جمله و بدون عبارت‌های کلیشه‌ای باشد.\n";
 		}
 		$user .= "لینک‌های داخلی فقط از فهرست مجاز بالا انتخاب شوند، URL جدید نساز و برای هر لینک anchor طبیعی و قابل درج در متن بده. ALT هر تصویر باید دقیقاً به همان attachment_id یا src مربوط باشد، فارسی و توصیفی و حدود ۴۰ تا ۱۲۵ کاراکتر باشد. نام فایل، پسوند، URL، شناسه دوربین یا تاریخ را هرگز داخل ALT تکرار نکن. اگر از ماهیت دقیق تصویر مطمئن نیستی، نقش تصویر (شاخص، نمای کلی، جزئیات یا کاربرد) را همراه موضوع واقعی صفحه بنویس و رنگ، شیء یا ویژگی مشاهده‌نشده اختراع نکن.\n";
 		$user .= "خروجی فقط JSON خام و معتبر با این ساختار باشد:\n";
-		$user .= '{"better_title":"...","better_topic":"...","better_meta":"...","content_excerpt":"...","layout_suggestions":"<ul>...</ul>","add_content":"<h2>...</h2><p>...</p>","new_faq":[{"q":"...","a":"..."}],"internal_links":[{"anchor":"...","url":"..."}],"suggested_table":"<table>...</table>","related_keywords":["..."],"image_alts":[{"attachment_id":123,"src":"...","alt":"..."}],"image_alt_summary":{"total":0,"missing":0,"weak":0,"good":0},"image_recommendation":"...","notes":"..."}';
+		$user .= '{"better_title":"...","better_topic":"...","better_meta":"...","content_excerpt":"...","layout_suggestions":"<ul>...</ul>","add_content":"<h2>...</h2><p>...</p>","new_faq":[{"q":"...","a":"..."}],"internal_links":[{"anchor":"...","url":"..."}],"suggested_table":"<table>...</table>","related_keywords":["..."],"image_alts":[{"attachment_id":123,"src":"...","alt":"..."}],"image_alt_summary":{"total":0,"missing":0,"weak":0,"good":0},"image_recommendation":"...","notes":"...","seo_recommendations":[{"finding":"شاهد مشخص","location":"محل دقیق","action":"اقدام پیشنهادی","priority":"high|medium|low"}]}';
 		$user .= "\nهیچ متن، توضیح یا بک‌تیک قبل و بعد JSON نگذار. داخل HTML از کوتیشن تکی استفاده کن. پاسخ کامل باشد و از placeholder، پاسخ عمومی، مشخصات ساختگی و لینک نامعتبر استفاده نکند.";
 
 		return array( 'system' => $sys, 'user' => $user, 'post_id' => $post_id, 'target_type' => $post->post_type );
@@ -293,7 +300,8 @@ class JMPAI_Optimizer {
 	 */
 	public static function local_analysis( $post_id, $target_type = 'post', $user_context = '' ) {
 		$parsed = self::parse_target_id( $post_id );
-		if ( 'category' === $target_type || 'category' === $parsed['type'] ) {
+		if ( ! JMPAI_Content_Versions::can_edit( $parsed['type'], $parsed['id'] ) ) { return new WP_Error( 'jmpai_forbidden_target', 'مجوز ویرایش این محتوا وجود ندارد.' ); }
+		if ( 'category' === $parsed['type'] ) {
 			$term = get_term( $parsed['id'] );
 			if ( ! $term || is_wp_error( $term ) ) { return new WP_Error( 'jmpai_opt', __( 'دسته‌بندی یافت نشد.', 'jmp-ai' ) ); }
 			$ctx = trim( sanitize_textarea_field( $user_context ) );
@@ -330,7 +338,7 @@ class JMPAI_Optimizer {
 			);
 		}
 		$post = get_post( $parsed['id'] );
-		if ( ! $post ) { return new WP_Error( 'jmpai_opt', __( 'پست یافت نشد.', 'jmp-ai' ) ); }
+		if ( ! $post || ! in_array( $post->post_type, array( 'post', 'page', 'product' ), true ) ) { return new WP_Error( 'jmpai_opt', __( 'پست یافت نشد.', 'jmp-ai' ) ); }
 		$post_id      = $post->ID;
 		$is_product   = ( 'product' === $post->post_type );
 		$content_text = wp_strip_all_tags( $post->post_content );
@@ -392,6 +400,7 @@ class JMPAI_Optimizer {
 
 		if ( $context_note ) { $notes .= ' اصلاح موضوع واردشده توسط کاربر به‌عنوان مرجع قطعی اعمال شد.'; }
 		return array(
+			'seo_audit'          => 'post' === $post->post_type ? JMPAI_Editorial_Audit::for_post( $post_id ) : null,
 			'post_id'            => $post_id,
 			'target_type'        => $post->post_type,
 			'content_kind'       => $is_product ? 'product' : 'article',
@@ -930,6 +939,7 @@ class JMPAI_Optimizer {
 			}
 		}
 
+		$is_article = 'post' === ( $local['target_type'] ?? '' );
 		$is_product_kind = 'product' === ( $local['content_kind'] ?? '' );
 		$manual_subject  = trim( sanitize_textarea_field( $user_context ) );
 		// در محصول، موضوع از داده واقعی همان محصول یا اصلاح صریح کاربر می‌آید؛
@@ -950,9 +960,9 @@ class JMPAI_Optimizer {
 		foreach ( $scalar_keys as $key ) {
 			$value = isset( $analysis[ $key ] ) ? trim( (string) $analysis[ $key ] ) : '';
 			$min   = in_array( $key, array( 'add_content', 'layout_suggestions' ), true ) ? 60 : 6;
-			if ( self::is_generic_text( $value, $min ) ) { $analysis[ $key ] = $local[ $key ] ?? ''; }
+			if ( self::is_generic_text( $value, $min ) ) { $analysis[ $key ] = $is_article ? '' : ( $local[ $key ] ?? '' ); }
 		}
-		$analysis['better_topic'] = $subject ?: ( $analysis['better_topic'] ?? $local['better_topic'] ?? '' );
+		if ( ! $is_article ) { $analysis['better_topic'] = $subject ?: ( $analysis['better_topic'] ?? $local['better_topic'] ?? '' ); }
 
 		$has_manual_context = '' !== trim( sanitize_textarea_field( $user_context ) );
 		if ( $has_manual_context ) {
@@ -964,7 +974,7 @@ class JMPAI_Optimizer {
 			);
 			foreach ( $relevance_rules as $key => $threshold ) {
 				if ( ! self::relevant_to_subject( $subject, $analysis[ $key ] ?? '', $threshold ) ) {
-					$analysis[ $key ] = $local[ $key ] ?? '';
+					$analysis[ $key ] = $is_article ? '' : ( $local[ $key ] ?? '' );
 				}
 			}
 		}
@@ -1008,7 +1018,7 @@ class JMPAI_Optimizer {
 		// در محصول، FAQهای مبتنی بر داده واقعی ووکامرس مقدم‌اند؛ مدل فقط موارد اختصاصی سالم را تکمیل می‌کند.
 		$faq = $is_product_kind
 			? self::merge_unique_faq( $local_faq, $faq, 7 )
-			: self::merge_unique_faq( $faq, $local_faq, 7 );
+			: ( $is_article ? $faq : self::merge_unique_faq( $faq, $local_faq, 7 ) );
 		$analysis['new_faq'] = $faq;
 
 		$table = (string) ( $analysis['suggested_table'] ?? '' );
@@ -1016,12 +1026,12 @@ class JMPAI_Optimizer {
 			// جدول محصول باید فقط از مقادیر واقعی WooCommerce ساخته شود؛ جدول عمومی مدل کنار گذاشته می‌شود.
 			$table = (string) ( $local['suggested_table'] ?? '' );
 		} elseif ( ! self::valid_table( $table ) || ( $has_manual_context && ! self::relevant_to_subject( $subject, $table, 0.018 ) ) ) {
-			$table = (string) ( $local['suggested_table'] ?? '' );
+			$table = $is_article ? '' : (string) ( $local['suggested_table'] ?? '' );
 		}
 		$analysis['suggested_table'] = wp_kses_post( $table );
 
-		$links = self::normalize_internal_links( $analysis['internal_links'] ?? array(), $post_id, $subject, 6 );
-		if ( count( $links ) < 2 ) {
+		$links = self::normalize_internal_links( $analysis['internal_links'] ?? array(), $post_id, $subject, 6, ! $is_article );
+		if ( ! $is_article && count( $links ) < 2 ) {
 			$links = self::normalize_internal_links( array_merge( $links, (array) ( $local['internal_links'] ?? array() ) ), $post_id, $subject, 6 );
 		}
 		$analysis['internal_links'] = $links;
@@ -1031,7 +1041,7 @@ class JMPAI_Optimizer {
 		// در محصول، عبارت‌های واقعی محصول مقدم‌اند و عبارت‌های مقاله‌ای/کلیشه‌ای حذف می‌شوند.
 		$keywords = $is_product_kind
 			? array_merge( (array) ( $local['related_keywords'] ?? array() ), is_array( $keywords ) ? $keywords : array() )
-			: array_merge( is_array( $keywords ) ? $keywords : array(), (array) ( $local['related_keywords'] ?? array() ) );
+			: array_merge( is_array( $keywords ) ? $keywords : array(), $is_article ? array() : (array) ( $local['related_keywords'] ?? array() ) );
 		$clean_keywords = array();
 		$seen_keywords  = array();
 		foreach ( $keywords as $word ) {
@@ -1057,6 +1067,16 @@ class JMPAI_Optimizer {
 		$analysis['image_alt_summary'] = array_intersect_key( $report, array_flip( array( 'total', 'missing', 'weak', 'good' ) ) );
 		$ai_recommendation = trim( sanitize_text_field( $analysis['image_recommendation'] ?? '' ) );
 		$analysis['image_recommendation'] = $ai_recommendation ?: self::image_recommendation( $is_product_kind, $report );
+		foreach ( array( 'layout_suggestions', 'add_content' ) as $html_key ) { $analysis[$html_key] = wp_kses_post( (string) ( $analysis[$html_key] ?? '' ) ); }
+		$analysis['seo_audit'] = ! empty( $local['seo_audit'] ) && ! is_wp_error( $local['seo_audit'] ) ? $local['seo_audit'] : null;
+		$recommendations = array();
+		foreach ( array_slice( (array) ( $analysis['seo_recommendations'] ?? array() ), 0, 12 ) as $rec ) {
+			if ( ! is_array( $rec ) ) { continue; }
+			$row = array();
+			foreach ( array( 'finding', 'location', 'action', 'priority' ) as $key ) { $row[$key] = mb_substr( sanitize_text_field( is_scalar( $rec[$key] ?? null ) ? (string) $rec[$key] : '' ), 0, 600 ); }
+			if ( $row['finding'] && $row['location'] && $row['action'] ) { $recommendations[] = $row; }
+		}
+		$analysis['seo_recommendations'] = $recommendations;
 		$analysis['post_id']      = $local['post_id'] ?? $post_id;
 		$analysis['target_type']  = $local['target_type'] ?? $target_type;
 		$analysis['content_kind'] = $local['content_kind'] ?? ( 'product' === $target_type ? 'product' : 'article' );
@@ -1152,7 +1172,7 @@ class JMPAI_Optimizer {
 		return ! self::is_generic_text( $plain, 40 );
 	}
 
-	private static function normalize_internal_links( $items, $post_id, $subject, $limit = 6 ) {
+	private static function normalize_internal_links( $items, $post_id, $subject, $limit = 6, $fill = true ) {
 		if ( ! is_array( $items ) ) { $items = array(); }
 		$home_host = strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) );
 		$out = array(); $seen = array();
@@ -1178,7 +1198,7 @@ class JMPAI_Optimizer {
 			$out[] = array( 'anchor' => $anchor, 'url' => $url );
 			if ( count( $out ) >= $limit ) { break; }
 		}
-		if ( count( $out ) < 2 ) {
+		if ( $fill && count( $out ) < 2 ) {
 			foreach ( JMPAI_Site_Scanner::relevant_links( $subject, 12 ) as $row ) {
 				$url = esc_url_raw( $row['url'] ?? '' );
 				$rid = (int) ( $row['post_id'] ?? 0 );

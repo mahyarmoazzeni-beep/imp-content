@@ -8,27 +8,17 @@ $metric = function( $row, $key, $decimals = 0, $suffix = '' ) { return ! is_arra
 	<section class="jmpai-card">
 	<h2>اتصال با حساب Google</h2>
 	<?php if ( is_wp_error( $oauth_result ) ) : ?><div class="notice notice-error"><p><?php echo esc_html( $oauth_result->get_error_message() ); ?></p></div><?php elseif ( true === $oauth_result ) : ?><div class="notice notice-success"><p>تنظیم ذخیره شد.</p></div><?php endif; ?>
-	<?php if ( JMPAI_GSC_OAuth::client_ready() || JMPAI_GSC::direct_configured() ) : ?>
-	<form method="post" class="jmpai-module-actions"><?php wp_nonce_field( 'jmpai_gsc_connection' ); ?><button class="jmpai-btn <?php echo 'sitekit' === JMPAI_GSC::source() ? '' : 'jmpai-btn-ghost'; ?>" name="jmpai_gsc_connection" value="sitekit">حساب Google از طریق Site Kit</button><button class="jmpai-btn <?php echo 'direct' === JMPAI_GSC::source() ? '' : 'jmpai-btn-ghost'; ?>" name="jmpai_gsc_connection" value="direct">اتصال مستقیم از پیش آماده</button></form>
-	<?php endif; ?>
-	<?php if ( 'sitekit' === JMPAI_GSC::source() ) : ?>
-	<p class="jmpai-hint">با حساب Google در افزونه رسمی Site Kit وارد شوید و مجوزهای آن را بررسی و تأیید کنید. iMP فقط گزارش خواندنی همان Property متصل به سایت را درخواست می‌کند؛ رمز Gmail یا توکن را دریافت نمی‌کند.</p>
-	<?php if ( ! JMPAI_Site_Kit::available() ) : ?>
-	<p>ابتدا افزونه رسمی Site Kit by Google را نصب و فعال کنید.</p>
-	<?php if ( current_user_can( 'install_plugins' ) ) : ?><a class="jmpai-btn" href="<?php echo esc_url( add_query_arg( array( 'tab' => 'search', 's' => 'Site Kit by Google' ), admin_url( 'plugin-install.php' ) ) ); ?>">نصب Site Kit by Google</a><?php endif; ?>
-	<?php else : ?><div class="jmpai-module-actions"><a class="jmpai-btn" href="<?php echo esc_url( admin_url( 'admin.php?page=googlesitekit-dashboard' ) ); ?>">اتصال با حساب Google</a><a class="jmpai-btn jmpai-btn-ghost" href="<?php echo esc_url( admin_url( 'admin.php?page=googlesitekit-settings' ) ); ?>">مدیریت پروژه و حساب</a><a class="jmpai-btn jmpai-btn-ghost" href="<?php echo esc_url( admin_url( 'admin.php?page=jmp-ai-gsc' ) ); ?>">بازخوانی وضعیت اتصال</a></div>
-	<?php if ( JMPAI_Site_Kit::property() ) : ?><p>Property متصل: <code dir="ltr"><?php echo esc_html( JMPAI_Site_Kit::property() ); ?></code></p><?php else : ?><p>هنوز پروژه‌ای در Site Kit متصل نیست. پس از ورود و تنظیم سایت، به این صفحه برگردید.</p><?php endif; endif; ?>
-	<p class="jmpai-hint">در این روش اتصال به حساب مدیر وردپرس وابسته است؛ انتخاب پروژه در Site Kit انجام می‌شود و پایش بدون ورود مدیر فعال نیست.</p>
-	<?php else : ?>
-	<p class="jmpai-hint">مجوز مستقیم فقط خواندنی Search Console است. تنظیمات فنی اتصال از قبل توسط مدیر سرویس آماده می‌شود.</p>
-	<?php $oauth_messages = array( 'connected' => 'حساب متصل شد؛ پروژه را انتخاب کنید.', 'setup' => 'اتصال مستقیم یا HTTPS آماده نیست.', 'state' => 'درخواست منقضی یا نامعتبر است؛ دوباره متصل شوید.', 'denied' => 'ورود یا اجازه دسترسی تکمیل نشد.', 'token' => 'دریافت مجوز خواندنی ناموفق بود.' ); $oauth_status = isset( $_GET['gsc_oauth'] ) && is_string( $_GET['gsc_oauth'] ) ? $_GET['gsc_oauth'] : ''; if ( isset( $oauth_messages[ $oauth_status ] ) ) : ?><div class="notice <?php echo 'connected' === $oauth_status ? 'notice-success' : 'notice-warning'; ?>"><p><?php echo esc_html( $oauth_messages[ $oauth_status ] ); ?></p></div><?php endif; ?>
-	<?php if ( JMPAI_GSC_OAuth::client_ready() ) : ?><div class="jmpai-module-actions"><form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>"><?php wp_nonce_field( 'jmpai_gsc_oauth_start' ); ?><input type="hidden" name="action" value="jmpai_gsc_oauth_start"/><button class="jmpai-btn">اتصال با حساب Google</button></form>
-	<?php if ( JMPAI_GSC_OAuth::value( 'REFRESH_TOKEN' ) ) : ?><form method="post"><?php wp_nonce_field( 'jmpai_gsc_connection' ); ?><button class="jmpai-btn jmpai-btn-ghost" name="jmpai_gsc_connection" value="properties">دریافت پروژه‌ها</button> <button class="jmpai-btn jmpai-btn-ghost" name="jmpai_gsc_connection" value="disconnect">قطع اتصال محلی</button></form><?php endif; ?></div><?php endif; ?>
+	<p class="jmpai-hint">به حساب Google دارای دسترسی به Search Console وارد شوید. iMP فقط مجوز خواندن را درخواست می‌کند؛ رمز جیمیل در این افزونه وارد نمی‌شود.</p>
+	<?php $oauth_messages = array( 'connected' => 'حساب متصل شد؛ پروژه را انتخاب کنید.', 'setup' => 'اتصال iMP هنوز از سوی مدیر سرویس آماده نشده است.', 'state' => 'درخواست منقضی یا نامعتبر است؛ دوباره متصل شوید.', 'denied' => 'ورود یا اجازه دسترسی تکمیل نشد.', 'token' => 'دریافت مجوز خواندنی ناموفق بود.' ); $oauth_status = isset( $_GET['gsc_oauth'] ) && is_string( $_GET['gsc_oauth'] ) ? $_GET['gsc_oauth'] : ''; if ( isset( $oauth_messages[ $oauth_status ] ) ) : ?><div class="notice <?php echo 'connected' === $oauth_status ? 'notice-success' : 'notice-warning'; ?>"><p><?php echo esc_html( $oauth_messages[ $oauth_status ] ); ?></p></div><?php endif; ?>
+	<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>"><?php wp_nonce_field( 'jmpai_gsc_oauth_start' ); ?><input type="hidden" name="action" value="jmpai_gsc_oauth_start"/>
+	<label class="jmpai-label">ایمیل حساب Google (اختیاری)<input class="jmpai-input" type="email" name="google_email" dir="ltr" autocomplete="email" placeholder="name@gmail.com"/></label>
+	<button class="jmpai-btn" <?php disabled( ! JMPAI_GSC_OAuth::client_ready() ); ?>>Connect to Google Search Console</button></form>
+	<?php if ( ! JMPAI_GSC_OAuth::client_ready() ) : ?><p class="jmpai-hint">اتصال اختصاصی iMP هنوز در سرور آماده نشده است؛ بعد از آماده‌سازی یک‌باره، فقط همین دکمه را بزنید.</p><?php endif; ?>
+	<?php if ( JMPAI_GSC_OAuth::value( 'REFRESH_TOKEN' ) ) : ?><form method="post" class="jmpai-module-actions"><?php wp_nonce_field( 'jmpai_gsc_connection' ); ?><button class="jmpai-btn jmpai-btn-ghost" name="jmpai_gsc_connection" value="properties">دریافت پروژه‌ها</button><button class="jmpai-btn jmpai-btn-ghost" name="jmpai_gsc_connection" value="disconnect">قطع اتصال محلی</button></form><?php endif; ?>
 	<?php if ( is_wp_error( $properties ) ) : ?><div class="notice notice-error"><p><?php echo esc_html( $properties->get_error_message() ); ?></p></div><?php elseif ( $properties ) : ?><form method="post"><?php wp_nonce_field( 'jmpai_gsc_connection' ); ?><label class="jmpai-label">پروژه سرچ کنسول<select name="property" class="jmpai-input" required><option value="">انتخاب کنید</option><?php foreach ( $properties as $p => $level ) : ?><option value="<?php echo esc_attr( $p ); ?>" <?php selected( JMPAI_GSC::property(), $p ); ?>><?php echo esc_html( $p . ' — ' . $level ); ?></option><?php endforeach; ?></select></label><button class="jmpai-btn" name="jmpai_gsc_connection" value="select">انتخاب پروژه</button></form><?php elseif ( ( isset( $_POST['jmpai_gsc_connection'] ) && 'properties' === $_POST['jmpai_gsc_connection'] ) || 'connected' === $oauth_status ) : ?><p>هیچ Property مجازی در این حساب یافت نشد.</p><?php endif; ?>
-	<?php endif; ?>
 	</section>
 	<section class="jmpai-card"><h2>فرصت‌های بهینه‌سازی</h2>
-	<p>داده‌های جستجوی وب؛ فقط خواندن و مقایسه دو دوره هم‌اندازه. <?php if ( 'sitekit' === JMPAI_GSC::source() ) : ?> محدوده گزارش و URL طبق Site Kit است.<?php endif; ?> هیچ محتوایی خودکار تغییر نمی‌کند.</p>
+	<p>داده‌های جستجوی وب؛ فقط خواندن و مقایسه دو دوره هم‌اندازه. هیچ محتوایی خودکار تغییر نمی‌کند.</p>
 	<?php if ( ! JMPAI_GSC::configured() ) : ?>
 		<div class="notice notice-warning"><p>برای دریافت گزارش ابتدا حساب را متصل و پروژه را انتخاب کنید.</p></div>
 	<?php else : ?>
@@ -68,15 +58,13 @@ $metric = function( $row, $key, $decimals = 0, $suffix = '' ) { return ! is_arra
 		</table></div>
 	<?php endif; ?>
 	</section><section class="jmpai-card"><h2>پایش روزانه و صف پیشنهادی بررسی</h2>
-	<?php if ( 'sitekit' === JMPAI_GSC::source() ) : ?><p class="jmpai-hint">در اتصال Site Kit، گزارش فقط با نشست مدیر دریافت می‌شود. برای پایش خودکار نیاز به اتصال مستقیم آماده‌شده توسط مدیر سرویس است.</p><?php else : ?>
 	<form method="post"><?php wp_nonce_field( 'jmpai_gsc_monitor' ); ?><label><input type="checkbox" name="monitor_enabled" value="1" <?php checked( JMPAI_GSC_Monitor::enabled() ); ?> /> دریافت و ذخیره گزارش ۲۸ روزه صفحات، روزانه با WP-Cron</label> <button class="jmpai-btn jmpai-btn-ghost" name="jmpai_gsc_monitor" value="1">ذخیره تنظیم پایش</button></form>
 	<?php if ( is_wp_error( $monitor_result ) ) : ?><p><?php echo esc_html( $monitor_result->get_error_message() ); ?></p><?php elseif ( true === $monitor_result ) : ?><p>تنظیم ثبت شد.</p><?php endif; ?>
 	<?php if ( $monitor_last ) : ?><p>آخرین تلاش: <?php echo esc_html( $monitor_last['time'] ); ?> — <?php echo ! empty( $monitor_last['ok'] ) ? 'موفق' : 'ناموفق؛ اتصال را بررسی کنید'; ?></p><?php endif; ?>
 	<?php if ( $suggestions ) : ?><table class="widefat striped"><thead><tr><th>صفحه</th><th>اولویت</th><th>اقدام پیشنهادی</th></tr></thead><tbody><?php foreach ( $suggestions as $item ) : ?><tr><td><?php echo esc_html( $item['key'] ); ?></td><td><?php echo esc_html( $priorities[ $item['priority'] ] ); ?></td><td><?php echo esc_html( $item['action'] ); ?></td></tr><?php endforeach; ?></tbody></table><?php else : ?><p>پیشنهاد اولویت‌دار از آخرین اجرای موفق موجود نیست.</p><?php endif; ?>
 	<p>این فهرست حداکثر ۳۰ پیشنهاد از آخرین پایش موفق است؛ صف انتشار یا تولید خودکار نیست. اجرای زمان‌بندی به WP-Cron وابسته است.</p>
-	<?php endif; ?>
 	</section><section class="jmpai-card"><h2>تاریخچه گزارش‌ها</h2>
-	<p>۵۰ گزارش ذخیره‌شده اخیر برای Property فعلی. <?php if ( 'sitekit' === JMPAI_GSC::source() ) : ?> دسترسی حساب فعلی قبل از نمایش بررسی می‌شود.<?php else : ?> مشاهده گزارش بایگانی به درخواست جدید گوگل نیاز ندارد.<?php endif; ?></p>
+	<p>۵۰ گزارش ذخیره‌شده اخیر برای Property فعلی. مشاهده گزارش بایگانی به درخواست جدید گوگل نیاز ندارد.</p>
 	<table class="widefat striped"><thead><tr><th>نوع/صفحه</th><th>بازه جاری</th><th>تاریخ ذخیره</th><th>کاربر</th><th>گزارش</th></tr></thead><tbody>
 	<?php if ( ! $archives ) : ?><tr><td colspan="5">هنوز گزارشی ذخیره نشده است.</td></tr><?php endif; ?>
 	<?php foreach ( $archives as $item ) : ?><tr><td style="overflow-wrap:anywhere"><?php echo esc_html( $item->page_url ?: 'همه صفحات' ); ?></td><td><?php echo esc_html( $item->current_start . ' — ' . $item->current_end . ' (' . $item->window_days . ' روز)' ); ?></td><td><?php echo esc_html( $item->created_at ); ?></td><td><?php echo (int) $item->user_id; ?></td><td><a href="<?php echo esc_url( add_query_arg( array( 'page' => 'jmp-ai-gsc', 'gsc_report_id' => (int) $item->id ), admin_url( 'admin.php' ) ) ); ?>مشاهده</a></td></tr><?php endforeach; ?>

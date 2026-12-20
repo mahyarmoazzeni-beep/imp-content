@@ -41,13 +41,36 @@ class JMPAI_Editorial_Audit {
 		foreach ( (array) ( $node['@type'] ?? array() ) as $t ) { if ( is_string( $t ) && ! in_array( $t, $types, true ) && count( $types ) < 50 ) { $types[] = mb_substr( $t, 0, 100 ); } }
 		foreach ( $node as $value ) { if ( is_array( $value ) ) { self::schema_types( $value, $types, $depth + 1 ); } }
 	}
+	private static function stored_meta( $id ) {
+		return (string) ( get_post_meta( $id, '_yoast_wpseo_metadesc', true ) ?: get_post_meta( $id, 'rank_math_description', true ) );
+	}
+	private static function findings( $f ) {
+		$out = array();
+		if ( ! trim( $f['stored_meta'] ) ) { $out[] = array( 'label' => 'متا', 'evidence' => 'متای اختصاصی در یواست یا Rank Math ثبت نشده است.', 'action' => 'متای خروجی صفحه را بررسی کنید؛ ممکن است قالب آن را تولید کند.' ); }
+		if ( $f['word_count'] >= 300 && ! in_array( 'h2', array_column( $f['headings'], 'tag' ), true ) ) { $out[] = array( 'label' => 'ساختار', 'evidence' => 'در متن نسبتاً طولانی H2 مشاهده نشد.', 'action' => 'در صورت نیاز بخش‌های موضوعی را با H2 مشخص کنید.' ); }
+		if ( $f['h1_count'] ) { $out[] = array( 'label' => 'H1', 'evidence' => $f['h1_count'] . ' تگ H1 داخل متن ذخیره شده است.', 'action' => 'H1 تولیدشده توسط قالب را هم بررسی کنید؛ عنوان موفق را بی‌دلیل تغییر ندهید.' ); }
+		if ( $f['missing_alt'] ) { $out[] = array( 'label' => 'تصاویر', 'evidence' => $f['missing_alt'] . ' تصویر فاقد ویژگی alt است.', 'action' => 'برای تصاویر اطلاعاتی توضیح واقعی و برای تصاویر تزئینی alt خالی در نظر بگیرید.' ); }
+		if ( $f['invalid_schema'] ) { $out[] = array( 'label' => 'اسکیما', 'evidence' => $f['invalid_schema'] . ' قطعه JSON-LD قابل خواندن نیست.', 'action' => 'ساختار JSON و خروجی واقعی اسکیما را بررسی کنید.' ); }
+		return $out;
+	}
+	public static function quick_for_post( $id ) {
+		if ( ! current_user_can( 'edit_post', $id ) ) { return null; }
+		$p = get_post( $id );
+		if ( ! $p || strlen( $p->post_content ) > 262144 ) { return null; }
+		$f = self::for_post( $id );
+		if ( is_wp_error( $f ) ) { return null; }
+		return array( 'count' => count( $f['findings'] ), 'labels' => array_column( $f['findings'], 'label' ) );
+	}
+
 	public static function for_post( $id ) {
-		if ( $id <= 0 || ! current_user_can( 'manage_options' ) || ! current_user_can( 'edit_post', $id ) ) { return new WP_Error( 'jmpai_audit_denied', 'مجوز مشاهده این محتوا وجود ندارد.' ); }
+		if ( $id <= 0 || ! current_user_can( 'edit_post', $id ) ) { return new WP_Error( 'jmpai_audit_denied', 'مجوز مشاهده این محتوا وجود ندارد.' ); }
 		$post = get_post( $id ); if ( ! $post || ! in_array( $post->post_type, array( 'post', 'page', 'product' ), true ) ) { return new WP_Error( 'jmpai_audit_post', 'محتوای انتخاب‌شده معتبر نیست.' ); }
 		$f = self::extract( (string) $post->post_content, get_permalink( $id ) ); if ( is_wp_error( $f ) ) { return $f; }
 		$f['stored_title'] = $post->post_title;
 		$f['stored_seo_title'] = (string) get_post_meta( $id, '_yoast_wpseo_title', true );
-		$f['stored_meta'] = (string) get_post_meta( $id, '_yoast_wpseo_metadesc', true );
+		$f['stored_meta'] = self::stored_meta( $id );
+		$f['findings'] = self::findings( $f );
+		$f['scope'] = 'HTML ذخیره‌شده در وردپرس؛ خروجی قالب، ایندکس گوگل، رتبه و داده سرچ کنسول در این بررسی اندازه‌گیری نشده‌اند.';
 		return $f + array( 'checks' => array(
 			array( 'name' => 'SEO: عنوان و اینتنت', 'state' => trim( $post->post_title ) ? 'observed' : 'review', 'note' => 'عنوان ذخیره‌شده را با اینتنت واقعی و داده سرچ کنسول مقایسه کنید؛ عدم تغییر پیش‌فرض است.' ),
 			array( 'name' => 'AEO: پاسخ مستقیم', 'state' => $f['first_paragraph_chars'] ? 'manual' : 'review', 'note' => 'طول پاراگراف اول صرفاً نشانه ساختاری است؛ وضوح جواب باید توسط بازبین بررسی شود.' ),

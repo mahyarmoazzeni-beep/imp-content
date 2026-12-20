@@ -58,13 +58,20 @@ class JMPAI_GSC_OAuth {
 	private static function bounce( $status ) {
 		wp_safe_redirect( add_query_arg( array( 'page' => 'jmp-ai-gsc', 'gsc_oauth' => $status ), admin_url( 'admin.php' ) ) ); exit;
 	}
+	/** Only iMP-owned/preconfigured client ID and this site's callback; no third-party client or relay. */
+	public static function authorization_url( $client_id, $state, $verifier, $hint = '' ) {
+		$args = array( 'client_id' => $client_id, 'response_type' => 'code', 'redirect_uri' => self::callback_url(), 'scope' => JMPAI_GSC::SCOPE, 'access_type' => 'offline', 'prompt' => 'consent select_account', 'state' => $state, 'code_challenge' => rtrim( strtr( base64_encode( hash( 'sha256', $verifier, true ) ), '+/', '-_' ), '=' ), 'code_challenge_method' => 'S256' );
+		if ( $hint && is_email( $hint ) ) { $args['login_hint'] = $hint; }
+		return 'https://accounts.google.com/o/oauth2/v2/auth?' . http_build_query( $args, '', '&', PHP_QUERY_RFC3986 );
+	}
 	public static function start() {
 		if ( ! current_user_can( 'manage_options' ) ) { wp_die( 'دسترسی غیرمجاز.' ); }
 		check_admin_referer( 'jmpai_gsc_oauth_start' );
 		if ( ! self::client_ready() || ! is_ssl() ) { self::bounce( 'setup' ); }
 		$client = self::client(); $state = bin2hex( random_bytes( 32 ) ); $verifier = bin2hex( random_bytes( 32 ) );
 		set_transient( 'jmpai_gsc_state_' . get_current_user_id(), array( 'state' => $state, 'verifier' => $verifier, 'session' => hash( 'sha256', wp_get_session_token() ) ), 600 );
-		$url = 'https://accounts.google.com/o/oauth2/v2/auth?' . http_build_query( array( 'client_id' => $client['id'], 'response_type' => 'code', 'redirect_uri' => self::callback_url(), 'scope' => JMPAI_GSC::SCOPE, 'access_type' => 'offline', 'prompt' => 'consent select_account', 'state' => $state, 'code_challenge' => rtrim( strtr( base64_encode( hash( 'sha256', $verifier, true ) ), '+/', '-_' ), '=' ), 'code_challenge_method' => 'S256' ), '', '&', PHP_QUERY_RFC3986 );
+		$hint = isset( $_POST['google_email'] ) && is_string( $_POST['google_email'] ) ? sanitize_email( wp_unslash( $_POST['google_email'] ) ) : '';
+		$url = self::authorization_url( $client['id'], $state, $verifier, $hint );
 		wp_redirect( $url ); exit; // Fixed Google origin.
 	}
 	public static function callback() {

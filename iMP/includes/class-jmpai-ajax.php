@@ -298,6 +298,10 @@ class JMPAI_Ajax {
 		$per_page = max( 1, min( 100, (int) ( $_POST['per_page'] ?? 20 ) ) );
 		$search   = sanitize_text_field( $_POST['q'] ?? '' );
 		$result   = JMPAI_Optimizer::candidates( $per_page, $type, $page, $search );
+		foreach ( $result['items'] as &$item ) {
+			if ( 'post' === $item['type'] ) { $item['seo_summary'] = JMPAI_Editorial_Audit::quick_for_post( (int) $item['id'] ); }
+		}
+		unset( $item );
 		wp_send_json_success( array(
 			'candidates' => $result['items'],
 			'total'      => $result['total'],

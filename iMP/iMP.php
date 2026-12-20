@@ -3,7 +3,7 @@
  * Plugin Name: iMP
  * Plugin URI:  https://promptall.ir
  * Description: موتور حرفه‌ای تولید و بهینه‌سازی مقاله، محصول و برگه با صف هیبریدی، سئوی سازگار با Yoast Premium، لینک‌سازی داخلی، تصاویر و جلوگیری از محتوای مشابه؛ با GapGPT، Gemini، OpenAI و DeepSeek/OpenModel.
- * Version: 22.7.4
+ * Version: 22.7.5
  * Author:      Amir2v & امید قدسی زاده
  * Author URI:  https://promptall.ir
  * Text Domain: jmp-ai
@@ -47,7 +47,7 @@ if ( ! function_exists( 'mb_substr_count' ) ) {
 	function mb_substr_count( $haystack, $needle, $encoding = null ) { return substr_count( (string) $haystack, (string) $needle ); }
 }
 
-define( 'JMPAI_VERSION', '22.7.4' );
+define( 'JMPAI_VERSION', '22.7.5' );
 define( 'JMPAI_FILE', __FILE__ );
 define( 'JMPAI_PATH', plugin_dir_path( __FILE__ ) );
 define( 'JMPAI_URL', plugin_dir_url( __FILE__ ) );

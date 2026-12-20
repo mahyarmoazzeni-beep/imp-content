@@ -1,3 +1,7 @@
+## 22.7.5
+- Integrated article SEO audit in content optimization, visual stages, evidence-based recommendations and opt-in changes.
+- Direct Google OAuth for iMP, readonly scope, PKCE, optional login hint; removed Site Kit dependency.
+
 ## 22.7.4 — اتصال ساده و تحلیل مستقیم رقیب
 - ورود با حساب Google از طریق Site Kit و حذف فرم فنی OAuth از رابط عادی.
 - حذف SERP، SerpApi و تحلیل گروهی; تحلیل مستقیم URL رقیب با داده‌های ساختاری.

@@ -8,20 +8,19 @@ class JMPAI_GSC_Monitor {
 	public static function in_context() { return self::$running && wp_doing_cron(); }
 	public static function enabled() { return (bool) get_option( self::OPTION, false ); }
 	public static function sync() {
-		if ( self::enabled() && 'direct' === JMPAI_GSC::source() && JMPAI_GSC::configured() ) {
+		if ( self::enabled() && JMPAI_GSC::configured() ) {
 			if ( ! wp_next_scheduled( self::HOOK ) ) { wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', self::HOOK ); }
 		} elseif ( wp_next_scheduled( self::HOOK ) ) { wp_clear_scheduled_hook( self::HOOK ); }
 	}
 	public static function configure( $enabled ) {
 		if ( ! current_user_can( 'manage_options' ) ) { return new WP_Error( 'jmpai_monitor_denied', 'دسترسی غیرمجاز.' ); }
-		if ( $enabled && 'sitekit' === JMPAI_GSC::source() ) { return new WP_Error( 'jmpai_monitor_sitekit', 'Site Kit تنها در نشست مدیر گزارش می‌دهد؛ پایش پس‌زمینه در این حالت فعال نیست.' ); }
 		if ( $enabled && ! JMPAI_GSC::configured() ) { return new WP_Error( 'jmpai_monitor_config', 'ابتدا اتصال سرچ کنسول را تنظیم کنید.' ); }
 		update_option( self::OPTION, (bool) $enabled, false ); self::sync();
 		if ( $enabled && ! wp_next_scheduled( self::HOOK ) ) { return new WP_Error( 'jmpai_monitor_schedule', 'زمان‌بندی ثبت نشد؛ وضعیت WP-Cron را بررسی کنید.' ); }
 		return true;
 	}
 	public static function run() {
-		if ( 'direct' !== JMPAI_GSC::source() || ! wp_doing_cron() || ! self::enabled() || ! JMPAI_GSC::configured() || get_option( 'jmpai_update_pending' ) || get_option( 'jmpai_update_install_lock' ) ) { return; }
+		if ( ! wp_doing_cron() || ! self::enabled() || ! JMPAI_GSC::configured() || get_option( 'jmpai_update_pending' ) || get_option( 'jmpai_update_install_lock' ) ) { return; }
 		// Best-effort duplicate worker suppression; archive hash prevents identical records.
 		if ( get_transient( 'jmpai_gsc_monitor_lock' ) ) { return; }
 		set_transient( 'jmpai_gsc_monitor_lock', 1, 180 );
@@ -36,7 +35,7 @@ class JMPAI_GSC_Monitor {
 		} finally { self::$running = false; delete_transient( 'jmpai_gsc_monitor_lock' ); }
 	}
 	public static function last() {
-		if ( 'direct' !== JMPAI_GSC::source() || ! current_user_can( 'manage_options' ) ) { return array(); }
+		if ( ! current_user_can( 'manage_options' ) ) { return array(); }
 		$s = get_option( 'jmpai_gsc_monitor_last', array() );
 		return is_array( $s ) && ( $s['property_hash'] ?? '' ) === hash( 'sha256', JMPAI_GSC::property() ) ? $s : array();
 	}

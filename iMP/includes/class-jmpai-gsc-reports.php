@@ -5,8 +5,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 class JMPAI_GSC_Reports {
 	const MAX_JSON_BYTES = 4194304;
 	private static function table() { return JMPAI_DB::table( 'gsc_reports' ); }
-	private static function property_key() { return hash( 'sha256', 'sitekit' === JMPAI_GSC::source() ? 'sitekit|' . get_current_user_id() . '|' . JMPAI_GSC::property() : JMPAI_GSC::property() ); }
-	private static function allowed() { return current_user_can( 'manage_options' ) && '' !== JMPAI_GSC::property() && ( 'sitekit' !== JMPAI_GSC::source() || JMPAI_Site_Kit::can_read() ); }
+	private static function property_key() { return hash( 'sha256', JMPAI_GSC::property() ); }
+	private static function allowed() { return current_user_can( 'manage_options' ) && '' !== JMPAI_GSC::property(); }
 
 	/** A content hash makes identical snapshots idempotent; changed data creates a new record. */
 	public static function save( $report, $page, $days ) {
