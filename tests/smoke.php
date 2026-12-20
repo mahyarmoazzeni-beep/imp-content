@@ -232,3 +232,9 @@ $html = '<html><head><title>پمپ صنعتی</title><meta name="description" co
 $f = JMPAI_Editorial_Audit::extract( $html, 'https://example.com/a' );
 check( ! is_wp_error( $f ) && 'پمپ صنعتی' === $f['title'] && 1 === $f['missing_alt'] && 1 === $f['h1_count'] && array( 'Article' ) === $f['schema_types'] && array( 'source.example' ) === $f['external_domains'], 'HTML audit extracts observed evidence and preserves legitimate empty alt' );
 check( is_wp_error( JMPAI_Editorial_Audit::for_post( 12 ) ), 'Editorial audit denies access without object edit capability' );
+
+$urls = implode( "\n", array_map( function( $n ) { return 'https://example.com/result-' . $n; }, range( 1, 10 ) ) );
+$manual = JMPAI_Serp_Review::import( $urls, 'pump', 'ir', 'fa' );
+check( ! is_wp_error( $manual ) && 'manual' === $manual['source'] && 10 === count( $manual['results'] ) && 10 === $manual['results'][9]['position'], 'Manual SERP imports ten observed URLs in supplied order' );
+check( is_wp_error( JMPAI_Serp_Review::import( $urls . "\nhttps://example.com/extra", 'pump', 'ir', 'fa' ) ) && is_wp_error( JMPAI_Serp_Review::import( "https://example.com/a\nhttps://example.com/a", 'pump', 'ir', 'fa' ) ), 'Manual SERP rejects more than ten and duplicate URLs' );
+check( is_wp_error( JMPAI_Serp_Review::import( 'file:///etc/passwd', 'pump', 'ir', 'fa' ) ), 'Manual SERP rejects unsafe URL types' );

@@ -7,6 +7,7 @@ class JMPAI_GSC {
 	const ROW_LIMIT = 500;
 
 	private static function config( $name ) {
+		if ( class_exists( 'JMPAI_GSC_OAuth' ) && JMPAI_GSC_OAuth::has_connection() ) { return JMPAI_GSC_OAuth::value( $name ); }
 		$key = 'JMPAI_GSC_' . $name;
 		$value = defined( $key ) ? constant( $key ) : getenv( $key );
 		return is_string( $value ) ? trim( $value ) : '';
@@ -16,8 +17,10 @@ class JMPAI_GSC {
 
 	public static function configured() {
 		$property = self::property();
-		return self::config( 'CLIENT_ID' ) && self::config( 'CLIENT_SECRET' ) && self::config( 'REFRESH_TOKEN' ) && ( preg_match( '/^sc-domain:[a-z0-9.-]+$/iD', $property ) || self::valid_page( $property ) );
+		return self::config( 'CLIENT_ID' ) && self::config( 'CLIENT_SECRET' ) && self::config( 'REFRESH_TOKEN' ) && self::valid_property( $property );
 	}
+
+	public static function valid_property( $value ) { return is_string( $value ) && ( preg_match( '/^sc-domain:[a-z0-9.-]+$/iD', $value ) || self::valid_page( $value ) ); }
 
 	public static function valid_page( $url ) {
 		if ( ! is_string( $url ) || strlen( $url ) > 2048 || preg_match( '/[\x00-\x20]/', $url ) ) { return false; }
@@ -41,7 +44,7 @@ class JMPAI_GSC {
 		return new WP_Error( $code, $message . ( $status ? ' (HTTP ' . $status . ')' : '' ) );
 	}
 
-	private static function token() {
+	public static function token() {
 		$r = wp_remote_post( 'https://oauth2.googleapis.com/token', array( 'timeout' => 20, 'redirection' => 0, 'body' => array( 'client_id' => self::config( 'CLIENT_ID' ), 'client_secret' => self::config( 'CLIENT_SECRET' ), 'refresh_token' => self::config( 'REFRESH_TOKEN' ), 'grant_type' => 'refresh_token' ) ) );
 		if ( is_wp_error( $r ) ) { return self::error( 'jmpai_gsc_token' ); }
 		$status = (int) wp_remote_retrieve_response_code( $r );

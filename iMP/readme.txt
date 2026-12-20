@@ -3,7 +3,7 @@ Contributors: @Amir2v
 Tags: ai, content, seo, woocommerce, elementor, gapgpt, gemini, deepseek, openai
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 22.7.2
+Stable tag: 22.7.3
 License: GPLv2 or later
 
 موتور حرفه‌ای تولید، بهینه‌سازی و زمان‌بندی مقاله، محصول و برگه با صف هیبریدی، جلوگیری از محتوای مشابه، لینک‌سازی داخلی، FAQ، تصویر و متادیتای سئو.

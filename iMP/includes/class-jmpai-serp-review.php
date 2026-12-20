@@ -23,7 +23,28 @@ class JMPAI_Serp_Review {
 		$data = json_decode( wp_remote_retrieve_body( $r ), true );
 		if ( ! is_array( $data ) || isset( $data['error'] ) || ! isset( $data['organic_results'] ) || ! is_array( $data['organic_results'] ) ) { return new WP_Error( 'jmpai_serp_empty', 'نتیجه ارگانیک قابل پردازش دریافت نشد.' ); }
 		$rows = self::organic( $data );
-		return array( 'query' => trim( $query ), 'country' => $country, 'language' => $language, 'retrieved_at' => current_time( 'mysql' ), 'results' => $rows );
+		return array( 'query' => trim( $query ), 'country' => $country, 'language' => $language, 'retrieved_at' => current_time( 'mysql' ), 'source' => 'serpapi', 'results' => $rows );
+	}
+	/** User-supplied observed organic order. Do not fetch Google result pages or claim independently verified positions. */
+	public static function import( $raw, $query, $country, $language ) {
+		if ( ! current_user_can( 'manage_options' ) ) { return new WP_Error( 'jmpai_serp_denied', 'دسترسی غیرمجاز.' ); }
+		if ( ! is_string( $raw ) || strlen( $raw ) > 25000 || ! is_string( $query ) || '' === trim( $query ) || mb_strlen( $query ) > 200 || ! preg_match( '/^[a-z]{2}$/D', $country ) || ! preg_match( '/^[a-z]{2}$/D', $language ) ) { return new WP_Error( 'jmpai_serp_input', 'عبارت، کشور، زبان یا فهرست معتبر نیست.' ); }
+		$rows = array(); $seen = array();
+		foreach ( preg_split( '/\R/u', trim( $raw ) ) as $line ) {
+			$url = trim( $line ); if ( '' === $url ) { continue; }
+			if ( count( $rows ) >= 10 || ! JMPAI_GSC::valid_page( $url ) || isset( $seen[ $url ] ) ) { return new WP_Error( 'jmpai_serp_import', 'حداکثر ۱۰ URL مستقیم و یکتا را هرکدام در یک خط و به ترتیب نتیجه وارد کنید.' ); }
+			$seen[ $url ] = true; $rows[] = array( 'position' => count( $rows ) + 1, 'url' => $url, 'title' => parse_url( $url, PHP_URL_HOST ), 'snippet' => '' );
+		}
+		if ( ! $rows ) { return new WP_Error( 'jmpai_serp_import', 'فهرست URL خالی است.' ); }
+		return array( 'query' => trim( $query ), 'country' => $country, 'language' => $language, 'retrieved_at' => current_time( 'mysql' ), 'source' => 'manual', 'results' => $rows );
+	}
+	public static function ajax_inspect() {
+		if ( ! current_user_can( 'manage_options' ) ) { wp_send_json_error( array( 'message' => 'دسترسی غیرمجاز.' ), 403 ); }
+		check_ajax_referer( 'jmpai_review_bulk', 'nonce' );
+		$url = isset( $_POST['url'] ) && is_string( $_POST['url'] ) ? trim( wp_unslash( $_POST['url'] ) ) : '';
+		$result = self::inspect( $url );
+		if ( is_wp_error( $result ) ) { wp_send_json_error( array( 'message' => $result->get_error_message() ) ); }
+		wp_send_json_success( $result );
 	}
 	public static function inspect( $url ) {
 		if ( ! current_user_can( 'manage_options' ) || ! JMPAI_GSC::valid_page( $url ) ) { return new WP_Error( 'jmpai_serp_url', 'URL یا دسترسی نامعتبر است.' ); }
