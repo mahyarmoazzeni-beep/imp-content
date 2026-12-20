@@ -1,0 +1,42 @@
+<?php if ( ! defined( 'ABSPATH' ) ) { exit; }
+$reasons = array( 'decline' => 'افت کلیک؛ نیازمند بررسی', 'ctr' => 'فرصت بررسی CTR', 'review' => 'بررسی عادی', 'missing' => 'داده یکی از دوره‌ها موجود نیست' );
+$metric = function( $row, $key, $decimals = 0, $suffix = '' ) { return ! is_array( $row ) || ! isset( $row[ $key ] ) ? '—' : number_format_i18n( $row[ $key ], $decimals ) . $suffix; };
+?>
+<div class="wrap" dir="rtl">
+	<h1>سرچ کنسول — فرصت‌های بهینه‌سازی</h1>
+	<p>داده‌های جستجوی وب؛ فقط خواندن و مقایسه دو دوره هم‌اندازه. هیچ محتوایی خودکار تغییر نمی‌کند.</p>
+	<?php if ( ! JMPAI_GSC::configured() ) : ?>
+		<div class="notice notice-warning"><p>اتصال آماده نشده است. مدیر سرور باید شناسه Property و اطلاعات OAuth فقط‌خواندنی را خارج از افزونه تنظیم کند. راهنما: docs/GSC_SETUP_FA.md در مخزن توسعه.</p></div>
+	<?php else : ?>
+		<p>Property: <code dir="ltr"><?php echo esc_html( JMPAI_GSC::property() ); ?></code></p>
+		<form method="post">
+			<?php wp_nonce_field( 'jmpai_gsc_report' ); ?>
+			<label for="jmpai-gsc-days">بازه مقایسه</label>
+			<select id="jmpai-gsc-days" name="days"><?php foreach ( array( 7, 28, 90 ) as $n ) : ?><option value="<?php echo (int) $n; ?>" <?php selected( $days, $n ); ?>><?php echo (int) $n; ?> روز</option><?php endforeach; ?></select>
+			<label for="jmpai-gsc-page">URL دقیق صفحه (اختیاری)</label>
+			<input id="jmpai-gsc-page" type="url" name="page_url" dir="ltr" class="regular-text" value="<?php echo esc_attr( $page_url ); ?>" placeholder="https://example.com/article/" />
+			<button class="button button-primary" type="submit" name="jmpai_gsc_run" value="1">دریافت گزارش</button>
+			<p>بدون URL گزارش صفحات و با URL گزارش کوئری‌های همان صفحه نمایش داده می‌شود.</p>
+		</form>
+	<?php endif; ?>
+	<?php if ( is_wp_error( $report ) ) : ?><div class="notice notice-error"><p><?php echo esc_html( $report->get_error_message() ); ?></p></div><?php elseif ( is_array( $report ) ) : ?>
+		<p>دوره فعلی: <span dir="ltr"><?php echo esc_html( implode( ' — ', $report['periods']['current'] ) ); ?></span> | دوره قبلی: <span dir="ltr"><?php echo esc_html( implode( ' — ', $report['periods']['previous'] ) ); ?></span></p>
+		<p>تعداد ردیف دریافتی: فعلی <?php echo (int) $report['current_count']; ?>، قبلی <?php echo (int) $report['previous_count']; ?>. حداکثر <?php echo (int) JMPAI_GSC::ROW_LIMIT; ?> ردیف برتر هر دوره دریافت شده؛ ۱۰۰ مورد اول به ترتیب اولویت نمایش داده می‌شوند. داده بازنگشته صفر محسوب نمی‌شود. اولویت‌ها قواعد پیشنهادی داخلی هستند، نه تشخیص قطعی علت افت.</p>
+		<div style="overflow-x:auto"><table class="widefat striped" style="min-width:940px">
+			<thead><tr><th><?php echo $page_url ? 'کوئری' : 'صفحه'; ?></th><th>کلیک قبل ← فعلی</th><th>اختلاف کلیک</th><th>نمایش قبل ← فعلی</th><th>CTR قبل ← فعلی</th><th>موقعیت قبل ← فعلی</th><th>پیشنهاد</th></tr></thead>
+			<tbody>
+			<?php if ( ! $report['rows'] ) : ?><tr><td colspan="7">ردیفی برای نمایش دریافت نشد.</td></tr><?php endif; ?>
+			<?php foreach ( array_slice( $report['rows'], 0, 100 ) as $row ) : ?>
+				<tr><td style="overflow-wrap:anywhere"><?php echo esc_html( $row['key'] ); ?></td>
+				<?php $old = $row['previous']; $now = $row['current']; ?>
+				<td><?php echo esc_html( $metric( $old, 'clicks' ) . ' ← ' . $metric( $now, 'clicks' ) ); ?></td>
+				<td><?php echo null === $row['delta_clicks'] ? '—' : esc_html( number_format_i18n( $row['delta_clicks'] ) ); ?></td>
+				<td><?php echo esc_html( $metric( $old, 'impressions' ) . ' ← ' . $metric( $now, 'impressions' ) ); ?></td>
+				<td><?php echo esc_html( $metric( $old, 'ctr', 2, '%' ) . ' ← ' . $metric( $now, 'ctr', 2, '%' ) ); ?></td>
+				<td><?php echo esc_html( $metric( $old, 'position', 1 ) . ' ← ' . $metric( $now, 'position', 1 ) ); ?></td>
+				<td><?php echo esc_html( $reasons[ $row['reason'] ] ?? '' ); ?></td></tr>
+			<?php endforeach; ?>
+			</tbody>
+		</table></div>
+	<?php endif; ?>
+</div>

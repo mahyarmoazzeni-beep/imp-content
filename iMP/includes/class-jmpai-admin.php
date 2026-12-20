@@ -37,6 +37,7 @@ class JMPAI_Admin {
 		add_submenu_page( 'jmp-ai', __( 'آپدیت محتوای قدیمی', 'jmp-ai' ), __( 'آپدیت محتوا', 'jmp-ai' ), 'edit_posts', 'jmp-ai-optimizer', array( $this, 'render_optimizer' ) );
 		add_submenu_page( 'jmp-ai', __( 'استراتژی محتوایی', 'jmp-ai' ), __( 'استراتژی محتوایی', 'jmp-ai' ), 'edit_posts', 'jmp-ai-strategy', array( $this, 'render_strategy' ) );
 		add_submenu_page( 'jmp-ai', __( 'تاریخچه', 'jmp-ai' ), __( 'تاریخچه', 'jmp-ai' ), 'edit_posts', 'jmp-ai-history', array( $this, 'render_history' ) );
+		add_submenu_page( 'jmp-ai', 'سرچ کنسول', 'سرچ کنسول', 'manage_options', 'jmp-ai-gsc', array( $this, 'render_gsc' ) );
 		add_submenu_page( 'jmp-ai', 'تاریخچه تغییرات محتوا', 'نسخه‌های محتوا', 'manage_options', 'jmp-ai-content-versions', array( $this, 'render_content_versions' ) );
 		add_submenu_page( 'jmp-ai', __( 'تنظیمات', 'jmp-ai' ), __( 'تنظیمات', 'jmp-ai' ), 'manage_options', 'jmp-ai-settings', array( $this, 'render_settings' ) );
 		JMPAI_Updater::instance()->menu();
@@ -66,6 +67,18 @@ class JMPAI_Admin {
 	public function render_history() {
 		$history = JMPAI_DB::get_history( null, 50 );
 		include JMPAI_PATH . 'templates/history.php';
+	}
+
+	public function render_gsc() {
+		if ( ! current_user_can( 'manage_options' ) ) { wp_die( 'دسترسی غیرمجاز.' ); }
+		$days = 28; $page_url = ''; $report = null;
+		if ( isset( $_POST['jmpai_gsc_run'] ) ) {
+			check_admin_referer( 'jmpai_gsc_report' );
+			$days = isset( $_POST['days'] ) && is_scalar( $_POST['days'] ) ? absint( $_POST['days'] ) : 0;
+			$page_url = isset( $_POST['page_url'] ) && is_string( $_POST['page_url'] ) ? trim( wp_unslash( $_POST['page_url'] ) ) : '';
+			$report = JMPAI_GSC::report( $days, $page_url );
+		}
+		include JMPAI_PATH . 'templates/gsc.php';
 	}
 
 	public function render_content_versions() {

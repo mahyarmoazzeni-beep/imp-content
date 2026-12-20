@@ -93,3 +93,42 @@ check( 'unchanged' === $wpdb->rows[4]['status'], 'Unchanged snapshot is not repo
 $wpdb->fail_update = true;
 $incomplete = JMPAI_Optimizer::apply( 12, array( 'title' => 'Unrecorded after' ) );
 check( 'pending' === $wpdb->rows[5]['status'] && ! empty( $incomplete['notice'] ), 'Final snapshot failure preserves pending record and warns operator' );
+
+// Search Console tests use a mocked WordPress HTTP transport; no real credentials or network calls.
+require __DIR__ . '/../iMP/includes/class-jmpai-gsc.php';
+function wp_remote_retrieve_response_code( $response ) { return $response['status']; }
+function wp_remote_retrieve_body( $response ) { return $response['body']; }
+function wp_remote_post( $url, $args ) {
+    $GLOBALS['gsc_requests'][] = array( $url, $args );
+    if ( empty( $GLOBALS['gsc_responses'] ) ) { throw new RuntimeException( 'Unexpected network request' ); }
+    return array_shift( $GLOBALS['gsc_responses'] );
+}
+function fake_response( $status, $body ) { return array( 'status' => $status, 'body' => json_encode( $body ) ); }
+function gsc_row( $key, $clicks, $impressions, $position ) { return array( 'keys' => array( $key ), 'clicks' => $clicks, 'impressions' => $impressions, 'position' => $position ); }
+$dates = JMPAI_GSC::periods( 7, new DateTimeImmutable( '2026-01-10', new DateTimeZone( 'America/Los_Angeles' ) ) );
+check( array( 'startDate' => '2026-01-01', 'endDate' => '2026-01-07' ) === $dates['current'] && array( 'startDate' => '2025-12-25', 'endDate' => '2025-12-31' ) === $dates['previous'], 'GSC equal non-overlapping inclusive windows across year boundary' );
+check( is_wp_error( JMPAI_GSC::periods( 0 ) ), 'GSC invalid date window rejected' );
+check( JMPAI_GSC::valid_page( 'https://example.com/abc?q=a' ) && ! JMPAI_GSC::valid_page( 'file:///etc/passwd' ) && ! JMPAI_GSC::valid_page( 'https://user:pass@example.com/' ), 'GSC validates exact page URL' );
+$comparison = JMPAI_GSC::compare( array( gsc_row( 'drop', 20, 200, 8 ), gsc_row( 'missing', 4, 200, 7 ), gsc_row( 'ctr', 1, 200, 7 ) ), array( gsc_row( 'drop', 40, 300, 6 ), gsc_row( 'ctr', 1, 200, 7 ) ) );
+check( 'decline' === $comparison[0]['reason'] && -20.0 === $comparison[0]['delta_clicks'], 'GSC decline prioritization uses observed comparable rows' );
+check( 'ctr' === $comparison[1]['reason'] && 0.5 === $comparison[1]['current']['ctr'], 'GSC CTR is derived as percentage' );
+check( 'missing' === $comparison[2]['reason'] && null === $comparison[2]['delta_clicks'] && null === $comparison[2]['previous'], 'GSC absent rows remain unknown' );
+define( 'JMPAI_GSC_CLIENT_ID', 'fixture-client' );
+define( 'JMPAI_GSC_CLIENT_SECRET', 'fixture-secret' );
+define( 'JMPAI_GSC_REFRESH_TOKEN', 'fixture-refresh' );
+define( 'JMPAI_GSC_PROPERTY', 'sc-domain:example.com' );
+$GLOBALS['gsc_requests'] = array();
+$GLOBALS['caps'] = array();
+check( is_wp_error( JMPAI_GSC::report( 7 ) ) && ! $GLOBALS['gsc_requests'], 'GSC denies non-admin before network request' );
+$GLOBALS['caps'][] = array( 'manage_options', null );
+$GLOBALS['gsc_responses'] = array( fake_response( 200, array( 'access_token' => 'fixture-access', 'scope' => JMPAI_GSC::SCOPE ) ), fake_response( 200, array( 'rows' => array( gsc_row( 'pump', 4, 200, 8 ) ) ) ), fake_response( 200, array() ) );
+$report = JMPAI_GSC::report( 28, 'https://example.com/pump/' );
+check( ! is_wp_error( $report ) && 3 === count( $GLOBALS['gsc_requests'] ) && 1 === $report['current_count'] && 0 === $report['previous_count'], 'GSC refresh token and two query requests; empty response is valid' );
+$req = $GLOBALS['gsc_requests'][1]; $body = json_decode( $req[1]['body'], true );
+check( 'https://www.googleapis.com/webmasters/v3/sites/sc-domain%3Aexample.com/searchAnalytics/query' === $req[0] && 'Bearer fixture-access' === $req[1]['headers']['Authorization'] && 0 === $req[1]['redirection'] && array( 'query' ) === $body['dimensions'] && 'final' === $body['dataState'] && 'https://example.com/pump/' === $body['dimensionFilterGroups'][0]['filters'][0]['expression'], 'GSC fixed endpoint, no redirects and exact-page query filter' );
+$GLOBALS['gsc_requests'] = array();
+$GLOBALS['gsc_responses'] = array( fake_response( 200, array( 'access_token' => 'fixture-access', 'scope' => 'https://www.googleapis.com/auth/webmasters' ) ) );
+check( is_wp_error( JMPAI_GSC::report( 7 ) ) && 1 === count( $GLOBALS['gsc_requests'] ), 'GSC rejects write scope before analytics requests' );
+$GLOBALS['gsc_requests'] = array();
+$GLOBALS['gsc_responses'] = array( fake_response( 403, array( 'error_description' => 'fixture-secret' ) ) );
+check( is_wp_error( JMPAI_GSC::report( 7 ) ) && 1 === count( $GLOBALS['gsc_requests'] ), 'GSC token error stops query pipeline' );
