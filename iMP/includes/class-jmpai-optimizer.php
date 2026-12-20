@@ -420,13 +420,28 @@ class JMPAI_Optimizer {
 	 * @return bool
 	 */
 	public static function apply( $post_id, $apply ) {
+		$parsed = self::parse_target_id( $post_id );
+		if ( $parsed['id'] <= 0 ) { return new WP_Error( 'jmpai_invalid_target', 'شناسه محتوای انتخاب‌شده معتبر نیست.' ); }
+		if ( ! JMPAI_Content_Versions::can_edit( $parsed['type'], $parsed['id'] ) ) { return new WP_Error( 'jmpai_forbidden_target', 'شما مجوز ویرایش این محتوا را ندارید.' ); }
+		return JMPAI_Content_Versions::run( $parsed['type'], $parsed['id'], function() use ( $post_id, $apply ) {
+			return self::apply_changes( $post_id, $apply );
+		} );
+	}
+
+	private static function apply_changes( $post_id, $apply ) {
 		$apply  = is_array( $apply ) ? $apply : array();
 		$parsed = self::parse_target_id( $post_id );
 		$done   = array();
+		if ( $parsed['id'] <= 0 ) {
+			return new WP_Error( 'jmpai_invalid_target', 'شناسه محتوای انتخاب‌شده معتبر نیست.' );
+		}
 
 		if ( 'category' === $parsed['type'] ) {
 			$term = get_term( $parsed['id'] );
 			if ( ! $term || is_wp_error( $term ) ) { return false; }
+			if ( ! current_user_can( 'edit_term', $term->term_id ) ) {
+				return new WP_Error( 'jmpai_forbidden_target', 'شما مجوز ویرایش این دسته‌بندی را ندارید.' );
+			}
 			$desc = (string) $term->description;
 			$original_description = $desc;
 			$args = array();
@@ -492,6 +507,9 @@ class JMPAI_Optimizer {
 
 		$post = get_post( $parsed['id'] );
 		if ( ! $post ) { return false; }
+		if ( ! current_user_can( 'edit_post', $post->ID ) ) {
+			return new WP_Error( 'jmpai_forbidden_target', 'شما مجوز ویرایش این محتوا را ندارید.' );
+		}
 		$content = (string) $post->post_content;
 		$original_content = $content;
 		$update  = array( 'ID' => $post->ID );

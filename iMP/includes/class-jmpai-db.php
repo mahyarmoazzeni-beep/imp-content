@@ -80,6 +80,23 @@ class JMPAI_DB {
 			KEY post_id (post_id)
 		) {$charset};";
 
+		$versions = self::table( 'content_versions' );
+		$sql_versions = "CREATE TABLE {$versions} (
+			id BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+			target_type VARCHAR(20) NOT NULL,
+			target_id BIGINT(20) UNSIGNED NOT NULL,
+			user_id BIGINT(20) UNSIGNED NOT NULL DEFAULT 0,
+			status VARCHAR(20) NOT NULL DEFAULT 'pending',
+			before_json LONGTEXT NOT NULL,
+			after_json LONGTEXT NULL,
+			changed_fields LONGTEXT NULL,
+			created_at DATETIME NOT NULL,
+			finished_at DATETIME NULL,
+			PRIMARY KEY (id),
+			KEY target (target_type,target_id),
+			KEY created_at (created_at)
+		) {$charset};";
+		dbDelta( $sql_versions );
 		dbDelta( $sql_history );
 		dbDelta( $sql_queue );
 		dbDelta( $sql_links );
